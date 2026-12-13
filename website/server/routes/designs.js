@@ -4,6 +4,7 @@
 //        picture, most used first; looks this sign already has are left out. OTHER-A gets those of VIENNA A…
 //   POST /api/v1/signs/{ref}/designs {version, labels, comment}
 //        add an unofficial design (versions: []): a look some countries use that the Convention does not draw.
+//   PATCH /api/v1/signs/{ref}/designs/{index}, POST …/designs/{index}/merge: change a design, merge it into another.
 //   POST /api/v1/signs/{ref}/merge {version, into, into_version?, assignments: [{loc, jur, design}], comment}
 //        (moderators) move the national signs of an OTHER sign into another sign: `design` is the index of a
 //        design of the target, or "new" (a new unofficial design with the look of the one it leaves; the
@@ -55,7 +56,100 @@ export function designSuggestions(ctx, entry) {
   return [...found.values()].sort((a, b) => b.signs.length - a.signs.length).map((s) => ({ ...s, count: s.signs.length, signs: s.signs.slice(0, 5) }));
 }
 
+/** The designs the Convention draws (their official pictures are tied to their look) are moderators' business. */
+function mayChange(user, row, d, what) {
+  if (row.reference.startsWith('VIENNA') && d.versions?.length && !['moderator', 'admin'].includes(user.role)) {
+    throw new ApiError(403, 'forbidden', `A design drawn by the Convention can only be ${what} by a moderator.`);
+  }
+}
+
+const lookOf = (d) => DESIGN_LABELS.map((k) => d[k]).filter((v) => v && v !== 'none').join(' ');
+const EMPTY_WIKIDATA = 'QXXXXXXX';
+
 export function registerDesignRoutes(router) {
+  // Change a design: its look (labels), whether it is mirrored, its notes.
+  //   PATCH /api/v1/signs/{ref}/designs/{index} {version, labels?, mirrored?, notes?, comment}
+  router.add('PATCH', '/api/v1/signs/:ref/designs/:index', async (ctx) => {
+    const user = requireUser(ctx);
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
+    const index = Number(ctx.params.index);
+    transaction(ctx.db, () => {
+      const row = loadRow(ctx, ctx.params.ref);
+      writable(row, body.version);
+      const entry = JSON.parse(row.data);
+      const designs = entry.officialSign?.designs ?? [];
+      const d = Number.isInteger(index) ? designs[index] : null;
+      if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
+      mayChange(user, row, d, 'changed');
+      const before = JSON.stringify(d);
+      const look = lookOf(d);
+      if (body.labels && typeof body.labels === 'object') {
+        const labels = pick({ ...pick(d), ...body.labels });
+        if (!labels.shape || !labels.background_color) throw new ApiError(400, 'invalid_design', 'Give at least the shape and the background colour.');
+        Object.assign(d, labels);
+      }
+      if (typeof body.mirrored === 'boolean') d.mirrored = body.mirrored;
+      if (Array.isArray(body.notes)) {
+        const notes = body.notes.map((n) => String(n).trim().slice(0, 2000)).filter(Boolean).slice(0, 50);
+        if (notes.length) d.notes = notes;
+        else delete d.notes;
+      }
+      if (JSON.stringify(d) === before) throw new ApiError(400, 'no_change', 'Nothing was changed.');
+      const twin = designs.findIndex((o, k) => k !== index && labelsKey(o) === labelsKey(d));
+      if (twin >= 0) throw new ApiError(409, 'design_exists', `Design ${twin + 1} already has this look: merge the two designs instead.`);
+      const what = lookOf(d) === look ? 'changed' : `changed: ${look} → ${lookOf(d)}`;
+      const note = cleanComment(body.comment);
+      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${index + 1} ${what}` });
+    });
+    send(ctx, 200, { reference: ctx.params.ref, loc: `d${index}`, version: loadRow(ctx, ctx.params.ref).version });
+  });
+
+  // Merge a design into another design of the same sign: its national signs join the other one (a country
+  // already there becomes one national sign with both codes), its legacy references, versions and notes too;
+  // then it is removed.
+  //   POST /api/v1/signs/{ref}/designs/{index}/merge {version, into, comment}
+  router.add('POST', '/api/v1/signs/:ref/designs/:index/merge', async (ctx) => {
+    const user = requireUser(ctx);
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
+    const index = Number(ctx.params.index);
+    const into = body.into;
+    if (index === into) throw new ApiError(400, 'same_location', 'Choose another design to merge into.');
+    let result;
+    transaction(ctx.db, () => {
+      const row = loadRow(ctx, ctx.params.ref);
+      writable(row, body.version);
+      const entry = JSON.parse(row.data);
+      const designs = entry.officialSign?.designs ?? [];
+      const src = Number.isInteger(index) ? designs[index] : null;
+      const dst = Number.isInteger(into) ? designs[into] : null;
+      if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
+      if (!dst) throw new ApiError(400, 'unknown_design', `${row.reference} has no design ${Number(into) + 1}.`);
+      mayChange(user, row, src, 'merged');
+      let added = 0;
+      let merged = 0;
+      for (const [jur, data] of Object.entries(src.jurisdictions ?? {})) {
+        if (place(dst, jur, data) === 'added') added += 1;
+        else merged += 1;
+      }
+      dst.legacyReferences = [...new Set([...(dst.legacyReferences ?? []), ...(src.legacyReferences ?? [])])];
+      dst.versions = [...new Set([...(dst.versions ?? []), ...(src.versions ?? [])])].sort();
+      const notes = [...new Set([...(dst.notes ?? []), ...(src.notes ?? [])])].slice(0, 50);
+      if (notes.length) dst.notes = notes;
+      if ((!dst.wikidata || dst.wikidata === EMPTY_WIKIDATA) && src.wikidata && src.wikidata !== EMPTY_WIKIDATA) dst.wikidata = src.wikidata;
+      designs.splice(index, 1);
+      const left = into > index ? into - 1 : into;
+      const moved = added + merged ? ` (${added + merged} national sign(s)${merged ? `, ${merged} joined to the same country's` : ''})` : '';
+      const note = cleanComment(body.comment);
+      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${index + 1} (${lookOf(src)}) merged into design ${into + 1} (${lookOf(dst)})${moved}` });
+      result = { reference: row.reference, loc: `d${left}`, moved: added + merged, merged };
+    });
+    send(ctx, 200, { ...result, version: loadRow(ctx, result.reference).version });
+  });
+
   // Remove a design; its national signs are moved to another place of the same sign (`to`: "d1", "r0"…;
   // a country already there is merged into it) or removed with it (`national: "delete"`).
   // The designs drawn by the Convention are kept for moderators.
@@ -75,9 +169,7 @@ export function registerDesignRoutes(router) {
       const designs = entry.officialSign?.designs ?? [];
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
-      if (row.reference.startsWith('VIENNA') && d.versions?.length && !['moderator', 'admin'].includes(user.role)) {
-        throw new ApiError(403, 'forbidden', 'A design drawn by the Convention can only be removed by a moderator.');
-      }
+      mayChange(user, row, d, 'removed');
       const units = Object.entries(d.jurisdictions ?? {});
       let where = '';
       if (units.length && national === 'move') {

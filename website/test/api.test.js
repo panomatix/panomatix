@@ -1062,6 +1062,58 @@ describe('deleting a design', () => {
   });
 });
 
+describe('editing and merging designs', () => {
+  test('a design changes its look or merges into another; Convention designs are for moderators', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const [d0, d1] = tpl.officialSign.designs;
+    const e = { ...structuredClone(tpl), reference: 'OTHER:Q2', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+    // the look of d, a national sign taken from design 1 (it has every country)
+    const one = (d, key) => ({ ...structuredClone(d), versions: [], jurisdictions: { [key]: structuredClone(d0.jurisdictions[key]) } });
+    e.officialSign.designs = [one(d0, 'austria'), { ...one(d1, 'finland'), legacyReferences: ['OTHER:OLD1'] }, one(d1, 'belgium')];
+    e.officialSign.designs[2].jurisdictions.austria = structuredClone(d0.jurisdictions.austria); // austria is on two designs
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const c = new Client();
+    await signUp(c, 'restyler@example.org', 'Restyler', 'restyler long password');
+    let s = (await sign(c, 'OTHER:Q2')).data;
+    // design 3 has the look of design 2: changing it to its own look is refused, changing it to another is fine
+    let r = await c.req('PATCH', '/api/v1/signs/OTHER%3AQ2/designs/2', { version: s.version, labels: { background_color: d1.background_color } });
+    assert.equal(r.status, 400, JSON.stringify(r.data)); // nothing changed
+    r = await c.req('PATCH', '/api/v1/signs/OTHER%3AQ2/designs/2', { version: s.version, labels: { ...d0, shape: d0.shape } });
+    assert.equal(r.status, 409, JSON.stringify(r.data)); // design 1 already looks like that
+    r = await c.req('PATCH', '/api/v1/signs/OTHER%3AQ2/designs/2', { version: s.version, labels: { background_color: 'blue' }, mirrored: true, notes: ['seen in Belgium', ' '] });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    s = (await sign(c, 'OTHER:Q2')).data;
+    assert.equal(s.data.officialSign.designs[2].background_color, 'blue');
+    assert.equal(s.data.officialSign.designs[2].mirrored, true);
+    assert.deepEqual(s.data.officialSign.designs[2].notes, ['seen in Belgium']);
+    // design 2 (finland) merges into design 3: its countries, legacy references and notes go with it
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/1/merge', { version: s.version, into: 2 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.loc, 'd1');
+    s = (await sign(c, 'OTHER:Q2')).data;
+    assert.equal(s.data.officialSign.designs.length, 2);
+    assert.deepEqual(Object.keys(s.data.officialSign.designs[1].jurisdictions).sort(), ['austria', 'belgium', 'finland']);
+    assert.ok(s.data.officialSign.designs[1].legacyReferences.includes('OTHER:OLD1'));
+    // design 1 (austria) merges into design 2, where austria already is: one national sign stays
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/0/merge', { version: s.version, into: 1 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.merged, 1);
+    s = (await sign(c, 'OTHER:Q2')).data;
+    assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium', 'finland']]);
+    const hist = JSON.stringify((await c.req('GET', '/api/v1/signs/OTHER%3AQ2/revisions')).data);
+    assert.ok(hist.includes('merged into design 2'), hist);
+    // merging a design into itself, or into one that does not exist
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/0/merge', { version: s.version, into: 0 })).status, 400);
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/0/merge', { version: s.version, into: 5 })).status, 400);
+    // designs the Convention draws: not for contributors
+    const v = (await sign(c, 'VIENNA:B-01.1')).data;
+    assert.equal((await c.req('PATCH', '/api/v1/signs/VIENNA%3AB-01.1/designs/1', { version: v.version, labels: { background_color: 'blue' } })).status, 403);
+    assert.equal((await c.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/designs/1/merge', { version: v.version, into: 0 })).status, 403);
+    db.prepare('DELETE FROM signs WHERE reference=?').run('OTHER:Q2');
+  });
+});
+
 describe('moving one variant', () => {
   test('only that code moves, with its OSM tag; it joins the country already there', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));

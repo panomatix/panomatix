@@ -10,7 +10,7 @@ import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
-import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openMergeDialog } from './designs.js';
+import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openMergeDesignDialog, openMergeDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -318,6 +318,7 @@ function wikidataOf(ctx, where = null, i = 0) {
 function designPanel(ctx, d, i) {
   const official = ctx.official.filter((im) => im.designs.includes(i));
   const national = official.length ? null : firstImage(d.jurisdictions, ctx.images);
+  const mayChange = ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator'));
   return [
     h('div.tabpanel-head', {},
       official.length || national ? h('div.tab-models', {}, official.length
@@ -332,7 +333,15 @@ function designPanel(ctx, d, i) {
         h('div.design-actions', {},
           wikidataOf(ctx, 'd', i),
           // designs drawn by the Convention: moderators only
-          ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator')) ? h('button.btn.small.danger', {
+          mayChange ? h('button.btn.small', {
+            type: 'button', title: t('Change the look of this design'),
+            onclick: () => openEditDesignDialog(ctx.sign, i, ctx.voc),
+          }, icon('edit'), t('Edit the design')) : null,
+          mayChange && ctx.sign.data.officialSign.designs.length > 1 ? h('button.btn.small', {
+            type: 'button', title: t('Move its countries to another design of this sign, then remove it'),
+            onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }),
+          }, icon('merge'), t('Merge with another design')) : null,
+          mayChange ? h('button.btn.small.danger', {
             type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
             onclick: () => openDeleteDesignDialog(ctx.sign, i),
           }, icon('trash'), t('Delete the design')) : null),
@@ -430,7 +439,7 @@ export async function viewSign(ref) {
   const [s, voc, allCountries] = await Promise.all([get(signPath(ref)), vocab(), countries()]);
   const d = s.data;
   const wanted = new URLSearchParams(currentPath().split('?')[1] ?? '').get('tab');
-  const ctx = { ref, sign: s, images: s.images, panelImages: s.panel_images ?? {}, official: s.vienna_images ?? [], editable: Boolean(session.user) && !s.deleted, wanted, selectors: [] };
+  const ctx = { ref, sign: s, voc, images: s.images, panelImages: s.panel_images ?? {}, official: s.vienna_images ?? [], editable: Boolean(session.user) && !s.deleted, wanted, selectors: [] };
   const selectTab = (key, scroll) => ctx.selectors.find((x) => x.keys.has(key))?.select(key, scroll);
   const designs = d.officialSign.designs;
   const hero = ctx.official[0]?.url ?? firstImage(designs[0]?.jurisdictions, s.images) ?? Object.values(s.images)[0]?.[0];

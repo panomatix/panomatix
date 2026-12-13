@@ -3,7 +3,7 @@
 //   picked among the looks of the Convention signs of the same category or set by hand;
 //   "Merge into a Convention sign" (OTHER signs, moderators): each national sign goes to a design of the
 //   chosen sign, or to a new unofficial design with the look it has now, or stays.
-import { del, get, post, signPath } from '../api.js';
+import { del, get, patch, post, signPath } from '../api.js';
 import { confirmDialog, debounce, flag, h, signHref, toast } from '../dom.js';
 import { navigate } from '../app.js';
 import { t } from '../i18n.js';
@@ -167,6 +167,86 @@ export async function openMergeDialog(sign, { imageOf }) {
     h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: show }, t('Show'))),
     body);
   if (search.value) suggest();
+}
+
+// --- Edit a design --------------------------------------------------------------------------------
+
+/** Change the look of design i, whether it is mirrored and its notes. */
+export function openEditDesignDialog(sign, i, voc) {
+  const ref = sign.data.reference;
+  const d = sign.data.officialSign.designs[i];
+  const selects = Object.fromEntries(LABELS.map((k) => {
+    const values = k === 'band' ? voc.band : k === 'prohibition_bar' ? voc.prohibition_bar : k === 'bar_continuity' ? voc.bar_continuity : k === 'shape' ? voc.shape : voc.color;
+    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : String(v).replace(/_/g, ' '))));
+    sel.value = d[k] ?? (k === 'band' ? 'none' : '');
+    return [k, sel];
+  }));
+  const mirrored = h('input', { type: 'checkbox', checked: Boolean(d.mirrored) });
+  const notes = h('textarea', { rows: 3, maxlength: 6000, placeholder: t('One note per line') }, (d.notes ?? []).join('\n'));
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const labels = Object.fromEntries(LABELS.map((k) => [k, selects[k].value || null]));
+    if (!labels.shape || !labels.background_color) { toast(t('Give at least the shape and the background colour.'), 'error'); return; }
+    try {
+      await patch(`${signPath(ref)}/designs/${i}`, {
+        version: sign.version, labels, mirrored: mirrored.checked,
+        notes: notes.value.split('\n').map((n) => n.trim()).filter(Boolean), comment: comment.value,
+      });
+      toast(t('Saved'));
+      close();
+      navigate(`${signHref(ref)}?tab=d${i}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Edit design {n}', { n: i + 1 }),
+    d.versions?.length ? h('p.banner', {}, t('The Convention draws this design: its official model is found by its look. Change it only to correct a mistake.')) : null,
+    h('h4', {}, t('Look')),
+    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, k.replace(/_/g, ' ')), selects[k]))),
+    h('label.row', {}, mirrored, ' ', t('mirrored')),
+    h('label.stack', {}, h('span.small', {}, t('Notes')), notes),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Save'))));
+}
+
+// --- Merge a design into another one of the same sign ----------------------------------------------
+
+/** Merge design i into another design of the same sign: its countries join it, then it is removed. */
+export function openMergeDesignDialog(sign, i, { imageOf }) {
+  const ref = sign.data.reference;
+  const designs = sign.data.officialSign.designs;
+  const official = sign.vienna_images ?? [];
+  const imageFor = (d, k) => official.find((im) => im.designs.includes(k))?.url ?? imageOf(d.jurisdictions, sign.images);
+  const units = Object.entries(designs[i].jurisdictions ?? {});
+  let chosen = null;
+  const cards = h('div.loc-grid', {}, designs.map((d, k) => (k === i ? null : h('button.loc-card', {
+    type: 'button', dataset: { design: k },
+    onclick: (e) => {
+      chosen = k;
+      cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+    },
+  },
+  imageFor(d, k) ? h('img', { src: imageFor(d, k), alt: '' }) : null,
+  h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(ref, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
+  h('span.loc-props', {}, lookText(d)),
+  h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))));
+  const same = designs.findIndex((d, k) => k !== i && sameLook(d, designs[i]));
+  if (same >= 0) { chosen = same; cards.querySelector(`[data-design="${same}"]`)?.classList.add('current'); }
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    if (chosen === null) { toast(t('Choose the design to merge into.'), 'error'); return; }
+    if (!(await confirmDialog(t('Merge design {n} into design {m}? Its {k} national sign(s) join design {m}, then design {n} is removed.', { n: i + 1, m: chosen + 1, k: units.length })))) return;
+    try {
+      const r = await post(`${signPath(ref)}/designs/${i}/merge`, { version: sign.version, into: chosen, comment: comment.value });
+      toast(t('Designs merged.'));
+      close();
+      navigate(`${signHref(r.reference)}?tab=${r.loc}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: i + 1 }),
+    h('p', {}, lookText(designs[i])),
+    h('p.muted', {}, units.length
+      ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with both codes.', { n: units.length })
+      : t('No country uses this design.')),
+    cards,
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
 }
 
 // --- Delete a design ------------------------------------------------------------------------------

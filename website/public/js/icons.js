@@ -10,6 +10,7 @@ const ICONS = {
   info: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M12 11v5' }], ['path', { d: 'M12 7.5v.01' }]],
   move: [['path', { d: 'M4 8h13' }], ['path', { d: 'M14 4.5 17.5 8 14 11.5' }], ['path', { d: 'M20 16H7' }], ['path', { d: 'M10 12.5 6.5 16l3.5 3.5' }]],
   edit: [['path', { d: 'M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z' }], ['path', { d: 'm13.5 6.5 4 4' }]],
+  merge: [['path', { d: 'M6 4l6 7v9' }], ['path', { d: 'M18 4l-6 7' }], ['path', { d: 'M9 17l3 3 3-3' }]],
   trash: [['path', { d: 'M4 7h16' }], ['path', { d: 'M9 7V4.5h6V7' }], ['path', { d: 'M6.5 7l1 13h9l1-13' }], ['path', { d: 'M10 11v5.5M14 11v5.5' }]],
   close: [['path', { d: 'M6 6l12 12M18 6 6 18' }]],
   check: [['path', { d: 'M5 12.5 10 17.5 19 7' }]],

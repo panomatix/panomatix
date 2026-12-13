@@ -23,7 +23,6 @@ VIENNA:C-14.1  Maximum speed limit
 | `road_sign_images/` | National sign images, one folder per country: `<iso>_<country>/<vienna category>/<vienna or other>/` (e.g. `fr_france_monaco/c_prohibitory_and_restrictive_signs/vienna/FR-B14.svg`). `vienna` = sign matched to a Vienna Convention entry, `other` = national sign of that category; `sd_unclassified/` holds national signs with no category. Files are named `<ISO>-<national code>`, which is how the website finds the picture of `fr:B14`. Each country has an `images_links.json` (source URLs). |
 | `vienna_convention_images/` | Official illustrations of the Vienna Convention signs (2026 amendment), named after the design they show — see [Official images](#official-images). |
 | `Conv_road_signs_2006v_EN.pdf`, `ECE-TRANS-WP1-2023-2-Rev2e.pdf` | Sources: the 2006 consolidated Convention and the 2023 revision (ECE/TRANS/WP.1/2023/2/Rev.2). |
-| `fetch_wikipedia_captions.py` | Collects the English captions of the sign pictures on the Wikipedia "Road signs in …" pages, used to link national signs to Vienna signs by meaning (see [How it is built](#how-it-is-built)). |
 | `website/` | Collaborative editor and REST API (browsing, country comparison, accounts, history, image uploads) — see [`website/README.md`](website/README.md). |
 
 ## Browsing the database
@@ -140,9 +139,8 @@ table exists. The 2023 text covers the car symbol and the percentage in a single
 2006 text did (`A,2c`/`A,2d`, `A,3c`/`A,3d`): `A-02.1` / `A-03.1` hold the percentage designs and
 `A-02.2` / `A-03.2` the vehicle-symbol designs (car or lorry, with or without a percentage). `A-02.2` is the
 number the 2023 text itself uses once, under `G-19.1`; `A-03.2` is not in the 2023 text. Danger warning signs
-of model two list two designs (black rim and symbol, or dark blue rim and symbol). `fetch_wikipedia_captions.py` is the one piece kept: it fetched the Wikipedia captions used
-to link national signs to Vienna signs by meaning; it reads `traffic_sign_links_by_country.json`, which is
-not in the repository either.
+of model two list two designs (black rim and symbol, or dark blue rim and symbol). The Wikipedia captions used to link
+national signs to Vienna signs by meaning were fetched by a script that is not in the repository either.
 
 Since then the file is maintained through the website (`npm run import` → edits → `npm run export`), which
 validates every entry against `website/sign.schema.json`.
