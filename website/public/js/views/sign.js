@@ -406,8 +406,8 @@ function designPanel(ctx, d, i) {
             type: 'button', title: t('Change the look of this design'),
             onclick: () => openEditDesignDialog(ctx.sign, i, ctx.voc),
           }, icon('edit'), t('Edit the design')) : null,
-          mayChange && ctx.sign.data.officialSign.designs.length > 1 ? h('button.btn.small', {
-            type: 'button', title: t('Move its countries to another design of this sign, then remove it'),
+          mayChange ? h('button.btn.small', {
+            type: 'button', title: t('Move its countries into another design, of this sign or of another one, then remove it'),
             onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }),
           }, icon('merge'), t('Merge with another design')) : null,
           mayChange ? h('button.btn.small', {

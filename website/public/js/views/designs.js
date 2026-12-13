@@ -208,33 +208,78 @@ export function openEditDesignDialog(sign, i, voc) {
 
 // --- Merge a design into another one of the same sign ----------------------------------------------
 
-/** Merge design i into another design of the same sign: its countries join it, then it is removed. */
+/** Merge design i into another design, of this sign or of another one: its countries join it, then it is
+ *  removed from this sign (an OTHER sign left without any country is deleted, restorable). */
 export function openMergeDesignDialog(sign, i, { imageOf }) {
   const ref = sign.data.reference;
   const designs = sign.data.officialSign.designs;
-  const official = sign.vienna_images ?? [];
-  const imageFor = (d, k) => official.find((im) => im.designs.includes(k))?.url ?? imageOf(d.jurisdictions, sign.images);
   const units = Object.entries(designs[i].jurisdictions ?? {});
+  const left = designs.reduce((n, x, k) => n + (k === i ? 0 : Object.keys(x.jurisdictions ?? {}).length), 0)
+    + (sign.data.relatedSigns ?? []).reduce((n, x) => n + Object.keys(x.jurisdictions ?? {}).length, 0);
+  const emptied = ref.startsWith('OTHER:') && left === 0;
+  let target = sign; // the sign whose designs are shown
   let chosen = null;
-  const cards = h('div.loc-grid', {}, designs.map((d, k) => (k === i ? null : h('button.loc-card', {
-    type: 'button', dataset: { design: k },
-    onclick: (e) => {
-      chosen = k;
-      cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+  const cards = h('div.loc-grid');
+  const showCards = () => {
+    const tRef = target.data.reference;
+    const tDesigns = target.data.officialSign.designs;
+    const official = target.vienna_images ?? [];
+    const imageFor = (d, k) => official.find((im) => im.designs.includes(k))?.url ?? imageOf(d.jurisdictions, target.images);
+    const own = tRef === ref;
+    chosen = null;
+    cards.replaceChildren(...tDesigns.map((d, k) => (own && k === i ? null : h('button.loc-card', {
+      type: 'button', dataset: { design: k },
+      onclick: (e) => {
+        chosen = k;
+        cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+      },
     },
-  },
-  imageFor(d, k) ? h('img', { src: imageFor(d, k), alt: '' }) : null,
-  h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(ref, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
-  h('span.loc-props', {}, lookText(d)),
-  h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))));
-  const same = designs.findIndex((d, k) => k !== i && sameLook(d, designs[i]));
-  if (same >= 0) { chosen = same; cards.querySelector(`[data-design="${same}"]`)?.classList.add('current'); }
+    imageFor(d, k) ? h('img', { src: imageFor(d, k), alt: '' }) : null,
+    h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(tRef, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
+    h('span.loc-props', {}, lookText(d)),
+    h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))).filter(Boolean));
+    if (!cards.children.length) cards.append(h('p.muted', {}, t('This sign has no other design.')));
+    const same = tDesigns.findIndex((d, k) => !(own && k === i) && sameLook(d, designs[i]));
+    if (same >= 0) { chosen = same; cards.querySelector(`[data-design="${same}"]`)?.classList.add('current'); }
+  };
+  // the sign: this one by default, or any other
+  const search = h('input', { type: 'search', list: 'pmx-merge-design-signs', value: ref, placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
+  const dl = h('datalist', { id: 'pmx-merge-design-signs' });
+  search.addEventListener('input', debounce(async () => {
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
+      dl.replaceChildren(...r.items.map((it) => h('option', { value: it.reference }, displayName(it.name))));
+    } catch { /* best effort */ }
+  }, 250));
+  const signLine = h('p.small');
+  const pick = async () => {
+    const r = search.value.trim();
+    if (!r) return;
+    try {
+      const s = r === ref ? sign : await get(signPath(r));
+      if (s.deleted) { toast(t('This sign has been deleted. Moderators can restore it.'), 'error'); return; }
+      target = s;
+    } catch (err) { toast(err.message, 'error'); return; }
+    signLine.replaceChildren(h('a', { href: signHref(target.data.reference) }, h('code.ref', {}, target.data.reference)), ' — ', displayName(target.data.name),
+      target.data.reference === ref ? ` (${t('this sign')})` : '');
+    showCards();
+  };
+  search.addEventListener('change', pick);
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const submit = async () => {
     if (chosen === null) { toast(t('Choose the design to merge into.'), 'error'); return; }
-    if (!(await confirmDialog(t('Merge design {n} into design {m}? Its {k} national sign(s) join design {m}, then design {n} is removed.', { n: i + 1, m: chosen + 1, k: units.length })))) return;
+    const tRef = target.data.reference;
+    const own = tRef === ref;
+    const into = own ? t('design {m}', { m: chosen + 1 }) : `${tRef} · ${t('design {m}', { m: chosen + 1 })}`;
+    const ask = t('Merge design {n} into {into}? Its {k} national sign(s) join it, then design {n} is removed from {ref}.', { n: i + 1, into, k: units.length, ref })
+      + (!own && emptied ? ` ${t('{ref} will then be empty and deleted (it can be restored from its history).', { ref })}` : '');
+    if (!(await confirmDialog(ask))) return;
     try {
-      const r = await post(`${signPath(ref)}/designs/${i}/merge`, { version: sign.version, into: chosen, comment: comment.value });
+      const r = own
+        ? await post(`${signPath(ref)}/designs/${i}/merge`, { version: sign.version, into: chosen, comment: comment.value })
+        : await post(`${signPath(ref)}/designs/${i}/move`, { version: sign.version, to: tRef, to_version: target.version, into: chosen, comment: comment.value });
       toast(t('Designs merged.'));
       close();
       navigate(`${signHref(r.reference)}?tab=${r.loc}`);
@@ -243,10 +288,15 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
   const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: i + 1 }),
     h('p', {}, lookText(designs[i])),
     h('p.muted', {}, units.length
-      ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with both codes.', { n: units.length })
+      ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with everything of both.', { n: units.length })
       : t('No country uses this design.')),
+    h('h4', {}, t('Sign')),
+    h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: pick }, t('Show'))),
+    signLine,
+    h('h4', {}, t('Design')),
     cards,
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
+  pick();
 }
 
 // --- Move a design to another sign or category -----------------------------------------------------
