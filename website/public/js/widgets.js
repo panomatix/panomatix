@@ -164,7 +164,9 @@ export function listEditor(arr, { path, renderItem, newItem, addLabel, title, co
 }
 
 /** Object used as a dictionary (languages, jurisdictions, parameters, tags…). */
-export function mapEditor(obj, { path, renderValue, newValue, addLabel, keyPattern, keyPlaceholder = 'key', suggestions = [], collapsed = false, inline = false, onAdd }) {
+export function mapEditor(obj, { path, renderValue, newValue, addLabel, keyPattern, keyPlaceholder = 'key', suggestions = [], collapsed = false, inline = false, onAdd, keyLabel = null }) {
+  // how a key shows (a country: its flag and name); the raw key stays in the title
+  const label = (k) => (keyLabel ? h('span.mapkey', { title: k }, keyLabel(k, obj[k])) : h('code.mapkey', {}, k));
   const dlId = suggestions.length ? `dl-${Math.random().toString(36).slice(2)}` : null;
   const opened = new Set(); // keys added in this session start expanded
   return block((redraw) => {
@@ -200,9 +202,9 @@ export function mapEditor(obj, { path, renderValue, newValue, addLabel, keyPatte
           },
         }, icon('edit')),
         h('button.btn.small.danger', { type: 'button', title: t('Remove'), onclick: (e) => { e.preventDefault(); delete obj[k]; changed(); redraw(); } }, icon('close')));
-      if (inline) return h('div.maprow', { dataset: { path: p } }, h('code.mapkey', {}, k), renderValue(obj, k, p, redraw), tools);
+      if (inline) return h('div.maprow', { dataset: { path: p } }, label(k), renderValue(obj, k, p, redraw), tools);
       return h('details.item', { open: !collapsed || opened.has(k), dataset: { path: p } },
-        h('summary', {}, h('code.mapkey', {}, k), tools),
+        h('summary', {}, label(k), tools),
         h('div.item-body', {}, renderValue(obj, k, p, redraw)));
     });
     return [

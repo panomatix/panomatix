@@ -42,9 +42,25 @@ export async function viewList() {
   };
 
   const q = h('input', { type: 'search', placeholder: t('Search a reference, a name or a national code (e.g. fr:B14, stop, C-14)…'), value: state.q, 'aria-label': t('Search') });
-  const category = h('select', { 'aria-label': t('Category') },
-    h('option', { value: '' }, t('All categories')),
-    voc.categories.map((c) => h('option', { value: c.value, selected: c.value === state.category }, `${catLabel(c.value)} (${c.count})`)));
+  // categories as a row of chips: letter, name, number of signs (those of the chosen kind)
+  const inKind = (c) => (state.kind === 'vienna' ? !c.value.startsWith('OTHER') : state.kind === 'other' ? c.value.startsWith('OTHER') : true);
+  const chips = h('div.cat-chips', { role: 'group', 'aria-label': t('Category') });
+  const drawChips = () => {
+    const list = voc.categories.filter(inKind);
+    const chip = (value, letter, label, count) => h('button.cat-chip', {
+      type: 'button', 'aria-pressed': String(state.category === value), dataset: { cat: letter },
+      onclick: () => { state.category = value; state.page = 1; drawChips(); load(); },
+    }, letter ? h('span.cat-letter', {}, letter) : null, h('span', {}, label), count != null ? h('span.cat-count', {}, count) : null);
+    chips.replaceChildren(
+      chip('', '', t('All categories'), null),
+      ...list.map((c) => {
+        const key = c.value.split('-').at(-1);
+        const prefix = state.kind === 'all' ? `${t(c.value.startsWith('OTHER') ? 'National' : 'Vienna')} · ` : '';
+        return chip(c.value, key, prefix + t(catNames[key] ?? c.value), c.count);
+      }));
+  };
+  if (state.category && !voc.categories.some((c) => c.value === state.category && inKind(c))) state.category = '';
+  drawChips();
   const countryMap = new Map();
   for (const c of ctry) {
     const key = c.jurisdiction;
@@ -57,8 +73,19 @@ export async function viewList() {
     h('option', { value: '' }, t('All countries')),
     [...countryMap.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label)).map(([key, c]) =>
       h('option', { value: key, selected: key === state.country }, `${c.label} (${[...c.codes].join(', ')})`)));
-  const kind = h('select', { 'aria-label': t('Kind') },
-    Object.entries(KIND_LABEL).map(([v, l]) => h('option', { value: v, selected: v === state.kind }, t(l))));
+  // Vienna Convention / national only / all: tabs, the first question a visitor has
+  const kind = h('div.seg', { role: 'tablist', 'aria-label': t('Kind') });
+  const drawKind = () => kind.replaceChildren(...Object.entries(KIND_LABEL).map(([v, l]) => h('button', {
+    type: 'button', role: 'tab', 'aria-selected': String(state.kind === v),
+    onclick: () => {
+      if (state.kind === v) return;
+      Object.assign(state, { kind: v, category: '', page: 1 });
+      drawKind();
+      drawChips();
+      load();
+    },
+  }, t(l))));
+  drawKind();
 
   let reqId = 0;
   async function load() {
@@ -100,11 +127,11 @@ export async function viewList() {
   }
 
   const onFilter = () => {
-    Object.assign(state, { q: q.value.trim(), category: category.value, country: country.value, kind: kind.value, page: 1 });
+    Object.assign(state, { q: q.value.trim(), country: country.value, page: 1 });
     load();
   };
   q.addEventListener('input', debounce(onFilter, 300));
-  [category, country, kind].forEach((s) => s.addEventListener('change', onFilter));
+  country.addEventListener('change', onFilter);
 
   load();
   return h('section.page', {},
@@ -112,7 +139,10 @@ export async function viewList() {
       h('h1', {}, t('Road signs of the world')),
       h('p', {}, t('Every sign of the Vienna Convention mapped to its national equivalents, designs and OpenStreetMap tags — edited by the community.'))),
     readOnlyBanner(),
-    h('form.filters', { role: 'search', onsubmit: (e) => { e.preventDefault(); onFilter(); } }, q, category, country, kind),
+    kind,
+    h('form.filters.searchbar', { role: 'search', onsubmit: (e) => { e.preventDefault(); onFilter(); } },
+      h('label.search-field', {}, icon('search'), q), country),
+    chips,
     h('div.row.between', {}, countLine),
     results);
 }
@@ -122,8 +152,8 @@ function card(s, catLabel) {
     h('a', { href: signHref(s.reference) },
       h('div.thumb', {}, s.thumbnail ? signWithPanels(h('img', { src: s.thumbnail.url, alt: s.thumbnail.code, loading: 'lazy' }), s.thumbnail.panels) : h('span.noimg', {}, t('no image'))),
       h('div.card-body', {},
+        h('strong.card-name', {}, displayName(s.name) || '—'),
         h('code.ref', {}, s.reference),
-        h('strong', {}, displayName(s.name) || '—'),
         h('span.muted.small', {}, catLabel(s.category)),
         h('span.muted.small', {}, `${tn(s.countries, '{n} country', '{n} countries')} · ${tn(s.designs, '{n} design', '{n} designs')}`),
         s.codes?.length ? h('span.small', {}, s.codes.slice(0, 4).join(', ')) : null)));

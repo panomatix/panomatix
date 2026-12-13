@@ -88,7 +88,7 @@ const isDark = () => (document.documentElement.dataset.theme ?? (matchMedia('(pr
 
 function themeButton() {
   const dark = isDark();
-  return h('button.btn.theme-toggle', {
+  return h('button.theme-toggle', {
     type: 'button',
     title: t(dark ? 'Switch to light mode' : 'Switch to dark mode'),
     'aria-label': t(dark ? 'Switch to light mode' : 'Switch to dark mode'),
@@ -101,16 +101,18 @@ function themeButton() {
   }, icon(dark ? 'sun' : 'moon'));
 }
 
-function langPicker() {
-  return h('select.lang', {
-    'aria-label': t('Language'),
-    onchange: (e) => {
-      setLang(e.target.value);
+/** Languages as on un.org: every one written out, the current one marked. */
+function drawLanguages() {
+  document.getElementById('langs').replaceChildren(...Object.entries(LANGUAGES).map(([code, label]) => h('button', {
+    type: 'button', lang: code, 'aria-current': code === lang ? 'true' : null,
+    onclick: () => {
+      if (code === lang) return;
+      setLang(code);
       translateChrome();
       drawAccount();
       render();
     },
-  }, Object.entries(LANGUAGES).map(([code, label]) => h('option', { value: code, selected: code === lang }, label)));
+  }, label)));
 }
 
 /** Static parts of index.html carry data-i18n with their English text. */
@@ -118,18 +120,22 @@ function translateChrome() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
 }
 
+/** Blue band: theme, account. White bar: the main action of the site. */
 function drawAccount() {
+  drawLanguages();
+  const util = document.getElementById('util');
   const box = document.getElementById('account');
   const u = session.user;
   if (!u) {
-    box.replaceChildren(h('a.btn', { href: '#/login' }, t('Sign in')), h('a.btn.primary', { href: '#/register' }, t('Create account')), themeButton(), langPicker());
+    util.replaceChildren(themeButton(), h('a', { href: '#/login' }, t('Sign in')), h('a', { href: '#/register' }, t('Create account')));
+    box.replaceChildren(h('a.btn.primary', { href: '#/register', title: t('Create an account to add and correct signs') }, icon('plus'), t('Contribute')));
     return;
   }
-  box.replaceChildren(...[
-    h('a.btn.primary', { href: '#/new' }, t('+ New sign')),
-    can('moderator') ? h('a.btn', { href: '#/admin/users' }, t('Users')) : null,
-    h('a.btn.user', { href: '#/account', title: u.email }, u.display_name, h('span.role', {}, t(u.role))),
-    h('button.btn', {
+  util.replaceChildren(...[
+    themeButton(),
+    can('moderator') ? h('a', { href: '#/admin/users' }, t('Users')) : null,
+    h('a.user', { href: '#/account', title: u.email }, icon('user'), u.display_name),
+    h('button', {
       type: 'button',
       onclick: async () => {
         await logout();
@@ -137,9 +143,8 @@ function drawAccount() {
         navigate('#/');
       },
     }, t('Sign out')),
-    themeButton(),
-    langPicker(),
   ].filter(Boolean));
+  box.replaceChildren(h('a.btn.primary', { href: '#/new' }, icon('plus'), t('New sign')));
 }
 
 translateChrome();

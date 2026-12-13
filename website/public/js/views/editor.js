@@ -1,6 +1,8 @@
 // Sign editor: a structured form covering every field of the schema, plus a raw JSON mode.
 import { ApiError, api, countries, get, post, put, session, signPath, vocab } from '../api.js';
-import { block, h, signHref, toast } from '../dom.js';
+import { block, flag, h, signHref, toast } from '../dom.js';
+
+const pretty = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 import { navigate, setLeaveGuard } from '../app.js';
 import { t } from '../i18n.js';
 import { bool, field, listEditor, mapEditor, onAnyChange, select, strList, sub, text, uploadedMessage } from '../widgets.js';
@@ -152,6 +154,7 @@ function jurisdictionsEditor(jurs, path, ctx) {
     path, addLabel: 'Add a country', keyPlaceholder: 'Country key', keyPattern: '^[a-z0-9_]{2,60}$', collapsed: true, suggestions,
     newValue: (k) => newJurisdiction(ctx.countries.find((c) => c.jurisdiction === k)?.country_code ?? ''),
     renderValue: (o, k, p) => jurisdictionEditor(o, k, p, ctx),
+    keyLabel: (k, j) => [flag(j?.countryCode ?? ''), ' ', h('strong', {}, pretty(k)), ' ', h('code.muted', {}, Object.values(j?.languages ?? {})[0]?.code ?? '')],
   });
 }
 

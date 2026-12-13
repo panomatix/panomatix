@@ -15,7 +15,8 @@ const LOOK = ['shape', 'background_color', 'border_color'];
 
 /** "triangle · white · border red · symbol black". */
 export function lookText(l) {
-  return [l.shape, l.background_color, l.border_color && t('border {c}', { c: l.border_color }), l.symbol_color && t('symbol {c}', { c: l.symbol_color }),
+  const shape = l.shape ? String(l.shape).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : null;
+  return [shape, l.background_color && t('background {c}', { c: l.background_color }), l.border_color && t('border {c}', { c: l.border_color }), l.symbol_color && t('symbol {c}', { c: l.symbol_color }),
     l.band && l.band !== 'none' ? `${l.band}${l.band_color ? ` (${l.band_color})` : ''}` : null,
     l.prohibition_bar ? `${l.prohibition_bar}${l.bar_continuity ? ` (${l.bar_continuity})` : ''}` : null]
     .filter(Boolean).map((x) => String(x).replace(/_/g, ' ')).join(' · ');

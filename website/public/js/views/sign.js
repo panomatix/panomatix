@@ -10,10 +10,9 @@ import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
-import { isUnofficial, openAddDesignDialog, openDeleteDesignDialog, openMergeDialog } from './designs.js';
+import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openMergeDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
-const DESIGN_PROPS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity', 'model', 'legacyModel'];
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
 
 /** A reference to another sign or a national code, with its image when one exists (used by other views too). */
@@ -160,61 +159,47 @@ function parameterLine(parameters) {
   return parts.length ? h('span.tile-params', {}, parts) : null;
 }
 
-function unitTile(ctx, loc, where, jurKey, jur, fallbackProps) {
+function unitTile(ctx, loc, where, jurKey, jur) {
   const code = mainCode(jur);
   const img = codesOf(jur).map((c) => ctx.images[c]?.[0]).find(Boolean);
   const others = codesOf(jur).length - 1;
   const panels = panelCount(jur.additional);
   const editable = ctx.editable;
   const reload = () => navigate(`#${currentPath()}`);
+  const fail = (err) => toast(err.message, 'error');
+  // from the Info dialog: close it, then open the next one
+  const then = (fn) => (e) => { const d = e.target.closest('dialog'); d.close(); d.remove(); fn().catch(fail); };
+  const edit = () => openUnitEditor(ctx.ref, loc, jurKey, { onSaved: reload });
+  const info = () => openUnitInfo({
+    reference: ctx.ref, jurKey, jur, images: ctx.images, where,
+    actions: editable ? [
+      h('button.btn.danger', { type: 'button', onclick: then(async () => { if (await removeUnit(ctx.ref, loc, jurKey)) reload(); }) }, icon('trash'), t('Remove')),
+      others > 0 ? h('button.btn', { type: 'button', onclick: then(() => openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload })) }, icon('layers'), t('Variants ({n})', { n: others + 1 })) : null,
+      h('button.btn', { type: 'button', title: t('Move to another design, related sign or sign'), onclick: then(() => openMoveDialog(ctx.ref, loc, jurKey, { onMoved: reload })) }, icon('move'), t('Move')),
+      h('button.btn.primary', { type: 'button', onclick: then(edit) }, icon('edit'), t('Edit')),
+    ] : null,
+  });
   return h('article.tile', { dataset: { search: `${jurKey} ${jur.countryCode} ${codesOf(jur).join(' ')} ${Object.values(jur.languages ?? {}).map((l) => l.text ?? '').join(' ')}`.toLowerCase() } },
-    h('div.tile-img', {}, img ? signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)) : null),
-    h('div.tile-id', {},
-      h('code', { title: code }, code || '—'),
-      h('span.tile-country', {}, flag(jur.countryCode, { title: jur.countryCode.toUpperCase() }), ' ', pretty(jurKey)),
-      h('span.tile-badges', {},
-        others > 0 && editable
-          ? h('button.badge.linkish', { type: 'button', title: `${codesOf(jur).join(', ')} — ${t('Order or delete the variants')}`, onclick: () => openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')) }, `+${others}`)
-          : others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, `+${others}`) : null,
-        panels ? h('span.badge', { title: t('{n} additional panel(s)', { n: panels }) }, `▭ ${panels}`) : null,
-        jur.leftHandTrafficVariant ? h('span.badge', { title: t('left-hand traffic') }, 'LHT') : null),
-      parameterLine(jur.parameters)),
-    h('div.tile-actions', {},
-      h('button.btn.small', {
-        type: 'button', title: t('Info'),
-        onclick: () => openUnitInfo({
-          reference: ctx.ref, jurKey, jur, images: ctx.images, where,
-          actions: editable ? [
-            others > 0 ? h('button.btn', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Variants ({n})', { n: others + 1 })) : null,
-            h('button.btn', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openMoveDialog(ctx.ref, loc, jurKey, { onMoved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Move')),
-            h('button.btn.primary', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openUnitEditor(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Edit')),
-          ] : null,
-        }),
-      }, icon('info'), t('Info')),
-      // Visitors only read: the editing buttons are left out.
-      editable ? [
-        h('button.btn.small', {
-          type: 'button', title: t('Move to another design, related sign or sign'),
-          onclick: () => openMoveDialog(ctx.ref, loc, jurKey, { onMoved: reload }).catch((err) => toast(err.message, 'error')),
-        }, icon('move'), t('Move')),
-        h('button.btn.small.primary', {
-          type: 'button', title: t('Edit this national sign and its panels'),
-          onclick: () => openUnitEditor(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')),
-        }, icon('edit'), t('Edit')),
-        h('button.btn.small.danger', {
-          type: 'button', title: t('Remove this national sign from this sign'),
-          onclick: async () => {
-            try { if (await removeUnit(ctx.ref, loc, jurKey)) reload(); } catch (err) { toast(err.message, 'error'); }
-          },
-        }, icon('trash'), t('Remove')),
-      ] : null));
+    // the whole card opens the national sign (details and every action)
+    h('button.tile-main', { type: 'button', title: t('Details and actions'), onclick: info },
+      h('span.tile-img', {}, img ? signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)) : h('span.noimg', {}, t('no image'))),
+      h('span.tile-id', {},
+        h('span.tile-country', {}, flag(jur.countryCode, { title: jur.countryCode.toUpperCase() }), ' ', pretty(jurKey)),
+        h('code', { title: code }, code || '—'),
+        h('span.tile-badges', {},
+          others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, t('+{n} variant(s)', { n: others })) : null,
+          panels ? h('span.badge', { title: t('{n} additional panel(s)', { n: panels }) }, `▭ ${panels}`) : null,
+          jur.leftHandTrafficVariant ? h('span.badge', { title: t('left-hand traffic') }, 'LHT') : null),
+        parameterLine(jur.parameters))),
+    editable ? h('div.tile-actions', {},
+      h('button.btn.small', { type: 'button', title: t('Edit this national sign and its panels'), onclick: () => edit().catch(fail) }, icon('edit'), t('Edit'))) : null);
 }
 
 function tilesGrid(ctx, loc, where, jurs, props) {
   const entries = Object.entries(jurs ?? {}).sort((a, b) => pretty(a[0]).localeCompare(pretty(b[0])));
   const filter = entries.length > 12 ? h('input.tile-filter', { type: 'search', placeholder: t('Filter: country or code…') }) : null;
   const grid = h('div.tiles', {},
-    entries.map(([k, j]) => unitTile(ctx, loc, where, k, j, props)),
+    entries.map(([k, j]) => unitTile(ctx, loc, where, k, j)),
     ctx.editable ? h('button.tile.tile-add', {
       type: 'button',
       onclick: async () => addUnit(ctx.ref, loc, new Set(Object.keys(jurs ?? {})), await countries(), { onSaved: () => navigate(`#${currentPath()}`) }).catch((err) => toast(err.message, 'error')),
@@ -299,7 +284,7 @@ function designPanel(ctx, d, i) {
         : h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') })) : null,
       h('div', {},
         h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.ref, d) ? h('span.badge.warn', { title: t('No version of the Convention draws this design: some countries use it.') }, t('unofficial')) : null),
-        h('div.chips', {}, DESIGN_PROPS.filter((p) => d[p] !== undefined && d[p] !== null && d[p] !== 'none').map((p) => h('span.chip', { title: p }, `${p.replace(/_/g, ' ')}: ${d[p]}`))),
+        h('p.design-look', {}, lookText(d) || '—'),
         h('p.small.muted', {},
           t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—',
           d.mirrored ? ` · ${t('mirrored')}` : ''),
@@ -395,10 +380,18 @@ export async function viewSign(ref) {
     // Signs outside the Convention were grouped automatically: say which page wins when two describe the same sign.
     ref.startsWith('OTHER:') ? h('p.banner.other-note', { role: 'note' }, icon('info'), ' ',
       t('Sign outside the Vienna Convention. When several OTHER pages describe the same sign, the one with the lowest number is the reference for its classification: group the others into it.')) : null,
+    h('nav.crumbs', { 'aria-label': t('Breadcrumb') },
+      h('a', { href: '#/' }, t('Signs')), ' / ',
+      h('a', { href: `#/signs?${new URLSearchParams({ ...(ref.startsWith('OTHER:') ? { kind: 'other' } : {}), category: d.category })}` }, `${d.category.split('-').at(-1)} — ${t(voc.categoryNames[d.category.split('-').at(-1)] ?? d.category)}`), ' / ',
+      h('span', {}, ref)),
     h('header.sign-hero', {},
       hero ? heroImg : null,
       h('div.hero-id', {},
+        h('h1.sign-name', {}, displayName(d.name) || ref),
         h('code.ref.big', {}, ref),
+        h('p.hero-stats', {},
+          h('span', {}, icon('globe'), ' ', t('{n} countries', { n: new Set([...designs, ...(d.relatedSigns ?? [])].flatMap((x) => Object.values(x.jurisdictions ?? {}).map((j) => j.countryCode))).size })),
+          h('span', {}, icon('layers'), ' ', t('Designs ({n})', { n: designs.length }))),
         wikidataOf(ctx),
         officialStrip(ctx, heroImg),
         h('div.row', {},

@@ -113,8 +113,8 @@ export function unitDetails(jur, images) {
 }
 
 export function openUnitInfo({ reference, jurKey, jur, images, where, actions }) {
-  modal('dialog.wide', `${mainCode(jur) || pretty(jurKey)}`,
-    h('p.muted', {}, pretty(jurKey), ' · ', h('a', { href: signHref(reference) }, reference), ' · ', where),
+  modal('dialog.wide', mainCode(jur) ? `${pretty(jurKey)} — ${mainCode(jur)}` : pretty(jurKey),
+    h('p.muted', {}, h('a', { href: signHref(reference) }, reference), ' · ', where),
     unitDetails(jur, images),
     actions ? h('div.row.end.modal-foot', {}, actions) : null);
 }
