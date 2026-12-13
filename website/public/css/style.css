@@ -679,9 +679,9 @@ img[src^="/media/"], img[src^="/vienna-media/"] { background-color: var(--sign-b
 
 /* variants of a national sign (several codes of one country) */
 .variants { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
-.variant { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
-.variant.gone { opacity: .55; }
-.variant.gone code { text-decoration: line-through; }
+.vrow { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.vrow.gone { opacity: .55; }
+.vrow.gone code { text-decoration: line-through; }
 .variant-img { width: 56px; height: 56px; flex: none; display: flex; align-items: center; justify-content: center; }
 .variant-img img { max-width: 56px; max-height: 56px; object-fit: contain; }
 .variant-id { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -711,3 +711,13 @@ button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }
   main { padding: 24px 16px 60px; }
 }
 .mapkey strong { font-family: var(--font); color: var(--heading); }
+
+/* sign page: picture on the left, identity and actions on the right, so the designs show sooner */
+@media (min-width: 761px) {
+  .sign-hero { flex-direction: row; align-items: center; gap: 40px; text-align: left; padding: 12px 0 28px; }
+  .sign-hero .hero-img { width: 200px; height: 200px; padding: 16px; }
+  .sign-hero .hero-id { align-items: flex-start; gap: 10px; }
+  .sign-hero .hero-stats { justify-content: flex-start; }
+  .hero-id .wd-status { text-align: left; }
+  .sign-section h2 { margin-top: 1.2em; }
+}

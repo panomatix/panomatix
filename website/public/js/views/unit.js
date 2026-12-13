@@ -121,32 +121,36 @@ export function openUnitInfo({ reference, jurKey, jur, images, where, actions })
 
 // --- Move -----------------------------------------------------------------------------------
 
-function locationCard(l, { current, taken, onPick }) {
+function locationCard(l, { current, taken, joins = false, onPick }) {
   return h('button', {
     type: 'button', class: `loc-card${current ? ' current' : ''}`, disabled: current || taken, onclick: onPick,
-    title: current ? t('It is here now') : taken ? t('This country already has a national sign there') : '',
+    title: current ? t('It is here now') : taken ? t('This country already has a national sign there') : joins ? t('It joins the national sign this country already has there') : '',
   },
   l.image ? h('img', { src: l.image, alt: '' }) : null,
   h('span.loc-label', {}, locLabel(l)),
   h('span.loc-props', {}, Object.values(l.props).join(' · ')),
-  h('span.loc-count', {}, current ? t('current place') : taken ? t('already used by this country') : t('{n} countries', { n: l.countries.length })));
+  h('span.loc-count', {}, current ? t('current place') : taken ? t('already used by this country') : joins ? t('joins this country’s sign') : t('{n} countries', { n: l.countries.length })));
 }
 
-export async function openMoveDialog(reference, loc, jurKey, { onMoved } = {}) {
+/** Move a country's national sign; with `variant` (one of its codes), only that one moves. */
+export async function openMoveDialog(reference, loc, jurKey, { onMoved, variant = null } = {}) {
   const view = await get(unitPath(reference, loc, jurKey));
-  const code = mainCode(view.data) || pretty(jurKey);
+  const code = variant ?? (mainCode(view.data) || pretty(jurKey));
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const move = async (targetRef, targetLoc, label) => {
     if (!(await confirmDialog(t('Move {code} to {where}?', { code, where: label })))) return;
     try {
-      const r = await post(`${unitPath(reference, loc, jurKey)}/move`, { version: view.version, to: { reference: targetRef, loc: targetLoc }, comment: comment.value });
+      const r = await post(`${unitPath(reference, loc, jurKey)}/move`, { version: view.version, to: { reference: targetRef, loc: targetLoc }, code: variant ?? undefined, comment: comment.value });
       toast(t('Moved.'));
       close();
       onMoved?.(r);
     } catch (err) { toast(err.message, 'error'); }
   };
+  // a single variant may join the country's sign elsewhere; a whole national sign may not
   const grid = (ref, locs, isHere) => h('div.loc-grid', {}, locs.map((l) => locationCard(l, {
-    current: isHere && l.loc === loc, taken: !(isHere && l.loc === loc) && l.countries.includes(jurKey),
+    current: isHere && l.loc === loc,
+    taken: !variant && !(isHere && l.loc === loc) && l.countries.includes(jurKey),
+    joins: Boolean(variant) && !(isHere && l.loc === loc) && l.countries.includes(jurKey),
     onPick: () => move(ref, l.loc, isHere ? locLabel(l) : `${ref} — ${locLabel(l)}`),
   })));
   const other = h('div.other-sign');
@@ -170,7 +174,9 @@ export async function openMoveDialog(reference, loc, jurKey, { onMoved } = {}) {
   };
   search.addEventListener('change', showOther);
   const { close } = modal('dialog.wide', t('Move {code}', { code }),
-    h('p.muted', {}, t('Choose where {country}’s national sign belongs. Its codes, texts and panels move with it.', { country: pretty(jurKey) })),
+    h('p.muted', {}, variant
+      ? t('Only {code} moves; the other variants of {country} stay here.', { code: variant, country: pretty(jurKey) })
+      : t('Choose where {country}’s national sign belongs. Its codes, texts and panels move with it.', { country: pretty(jurKey) })),
     h('h4', {}, t('In this sign')), grid(reference, view.locations, true),
     h('h4', {}, t('In another sign')), h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: showOther }, t('Show'))), other,
     h('div.modal-foot', {}, comment));
@@ -340,7 +346,7 @@ export async function openVariantsDialog(reference, loc, jurKey, { onSaved } = {
         [order[a], order[b]] = [order[b], order[a]];
         draw();
       };
-      return h('li', { class: `variant${gone ? ' gone' : ''}` },
+      return h('li', { class: `vrow${gone ? ' gone' : ''}` },
         h('span.variant-img', {}, view.images[code]?.[0] ? h('img', { src: view.images[code][0], alt: code, loading: 'lazy' }) : null),
         h('span.variant-id', {},
           h('code', {}, code),
@@ -354,6 +360,10 @@ export async function openVariantsDialog(reference, loc, jurKey, { onSaved } = {
               h('button.btn.small', { type: 'button', disabled: i === 0, title: t('Make it the main one'), onclick: () => { order = [code, ...order.filter((c) => c !== code)]; draw(); } }, '★'),
               h('button.btn.small', { type: 'button', disabled: i === 0, 'aria-label': t('Up'), onclick: () => move(-1) }, '↑'),
               h('button.btn.small', { type: 'button', disabled: i === live.length - 1, 'aria-label': t('Down'), onclick: () => move(1) }, '↓'),
+              h('button.btn.small', {
+                type: 'button', disabled: original.length === 1, title: t('Move only this variant to another design or sign'),
+                onclick: () => { close(); openMoveDialog(reference, loc, jurKey, { onMoved: onSaved, variant: code }).catch((err) => toast(err.message, 'error')); },
+              }, icon('move')),
               h('button.btn.small.danger', {
                 type: 'button', disabled: live.length === 1, title: live.length === 1 ? t('The last code cannot go: remove the national sign instead.') : t('Delete this variant'),
                 onclick: () => { removed.add(code); draw(); },

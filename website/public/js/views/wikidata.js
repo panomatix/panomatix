@@ -19,6 +19,8 @@ const link = (id) => h('a.wd-link', { href: `https://www.wikidata.org/wiki/${id}
 
 /** {value, editable, onSave(id | null)} -> element. onSave(null) removes the ID. */
 export function wikidataField({ value, editable, onSave }) {
+  // visitors only see an ID that exists; "not set" is a to-do for contributors
+  if (!editable && !isSet(value)) return null;
   const box = h('span.wd');
   const show = () => {
     box.replaceChildren(...[

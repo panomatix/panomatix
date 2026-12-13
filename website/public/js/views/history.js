@@ -14,6 +14,39 @@ function flatten(v, path = '$', out = new Map()) {
   return out;
 }
 
+const LABELS = {
+  name: 'Name', description: 'Description', languages: null, codes: 'Codes', code: 'Main code', text: 'Text on the sign',
+  osm: null, traffic_sign: 'OpenStreetMap tags', traffic_sign_generic: 'Generic OpenStreetMap tag', implied_tags: 'Implied tags',
+  additional: 'Additional panels', top: 'above', bottom: 'below', left: 'left', right: 'right', reference: 'Reference',
+  legacyReferences: 'Legacy references', wikidata: 'Wikidata', parameters: 'Parameters', sources: 'Sources', countryCode: 'Country code',
+  shape: 'Shape', background_color: 'Background colour', border_color: 'Border colour', symbol_color: 'Symbol colour',
+  versions: 'Versions', notes: 'Notes', officialSign: null, jurisdictions: null, category: 'Category',
+};
+const prettyKey = (k) => k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+/** "$.officialSign.designs[0].jurisdictions.india.languages.en.codes[3]" -> "Design 1 › India › Codes (en)". */
+export function humanPath(path) {
+  const parts = [...path.matchAll(/\.([^.[\]]+)|\[(\d+)\]/g)].map((m) => m[1] ?? Number(m[2]));
+  const out = [];
+  let lang = null;
+  for (let i = 0; i < parts.length; i += 1) {
+    const k = parts[i];
+    const prev = parts[i - 1];
+    if (typeof k === 'number') {
+      if (prev === 'designs') out.push(t('Design {n}', { n: k + 1 }));
+      else if (prev === 'relatedSigns') out.push(`${t('Related sign')} ${k + 1}`);
+      continue;
+    }
+    if (k === 'designs' || k === 'relatedSigns') continue;
+    if (prev === 'jurisdictions') { out.push(prettyKey(k)); continue; }
+    if (prev === 'languages' || prev === 'name' || prev === 'description') { lang = k; continue; }
+    if (k in LABELS) { if (LABELS[k]) out.push(t(LABELS[k])); continue; }
+    out.push(k);
+  }
+  if (lang) out[out.length - 1] = `${out.at(-1) ?? ''} (${lang})`;
+  return out.join(' › ') || path;
+}
+
 export function diffView(a, b) {
   const fa = flatten(a ?? {});
   const fb = flatten(b ?? {});
@@ -26,7 +59,7 @@ export function diffView(a, b) {
   rows.sort((x, y) => x[1].localeCompare(y[1], 'en', { numeric: true }));
   if (!rows.length) return h('p.muted', {}, t('No difference.'));
   return h('table.diff', {}, h('tbody', {}, rows.slice(0, 2000).map(([kind, p, before, after]) => h(`tr.${kind}`, {},
-    h('td', {}, h('span.badge', {}, t(kind))), h('td', {}, h('code', {}, p)), h('td.before', {}, before), h('td.after', {}, after)))));
+    h('td', {}, h('span.badge', {}, t(kind))), h('td', { title: p }, humanPath(p)), h('td.before', {}, before), h('td.after', {}, after)))));
 }
 
 export async function viewHistory(ref) {

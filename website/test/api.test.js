@@ -1028,3 +1028,35 @@ describe('deleting a design', () => {
     db.prepare('DELETE FROM signs WHERE reference=?').run(r.data.reference);
   });
 });
+
+describe('moving one variant', () => {
+  test('only that code moves, with its OSM tag; it joins the country already there', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const jur = structuredClone(d0.jurisdictions.austria);
+    jur.languages = { de: { code: 'at:V1', codes: ['at:V1', 'at:V2', 'at:V3'], text: 'Eins', description: null } };
+    jur.osm = { traffic_sign: ['AT:V1', 'AT:V2', 'AT:V3'] };
+    const other = structuredClone(d0.jurisdictions.austria);
+    other.languages = { de: { code: 'at:W1', codes: ['at:W1'], text: null, description: null } };
+    other.osm = { traffic_sign: ['AT:W1'] };
+    const e = { ...structuredClone(tpl), reference: 'OTHER:VV1', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+    e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { austria: jur } }, { ...structuredClone(d0), versions: [], jurisdictions: { austria: other } }];
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const c = new Client();
+    await signUp(c, 'variants@example.org', 'Variants', 'variants long password');
+    const r = await c.req('POST', '/api/v1/signs/OTHER%3AVV1/units/d0/austria/move', { version: 1, to: { loc: 'd1' }, code: 'at:V2' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const s = (await sign(c, 'OTHER:VV1')).data.data;
+    const [a, b] = s.officialSign.designs.map((d) => d.jurisdictions.austria);
+    assert.deepEqual(a.languages.de.codes, ['at:V1', 'at:V3']);
+    assert.equal(a.languages.de.code, 'at:V1');
+    assert.deepEqual(a.osm.traffic_sign, ['AT:V1', 'AT:V3']);
+    assert.deepEqual(b.languages.de.codes, ['at:W1', 'at:V2']);
+    assert.deepEqual(b.osm.traffic_sign, ['AT:W1', 'AT:V2']);
+    // the whole national sign still refuses a place the country already holds
+    const again = await c.req('POST', '/api/v1/signs/OTHER%3AVV1/units/d0/austria/move', { version: r.data.version, to: { loc: 'd1' } });
+    assert.equal(again.status, 409);
+    db.prepare("DELETE FROM signs WHERE reference='OTHER:VV1'").run();
+  });
+});

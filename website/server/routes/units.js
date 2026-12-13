@@ -4,8 +4,9 @@
 //           and the Convention's panels for the sign;
 //   PUT     {version, data, comment}  create or replace the unit (panels are checked, errors refuse the save);
 //   DELETE  {version, comment}        remove the unit;
-//   POST …/move {version, to: {reference?, loc}, comment}  move it to another design / related sign,
-//           of the same sign or of another one.
+//   POST …/move {version, to: {reference?, loc}, code?, comment}  move it to another design / related sign,
+//           of the same sign or of another one; with `code`, only that variant moves (the others stay), and
+//           joins the national sign the country may already have there.
 // /api/v1/panels?country=fr&q=   panels a national sign of that country can carry;
 // POST /api/v1/panels/check {reference, country_code, additional}   ok / warning / error for each panel.
 import { addRevision, now, storeSign, transaction } from '../db.js';
@@ -15,6 +16,30 @@ import { availablePanels, checkPanels } from '../panels.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { suggestions } from './countries.js';
+import { place } from '../changeset.js';
+
+/** OSM tag of a national code: "fr:A1a" -> "FR:A1a". */
+const osmTag = (code) => { const i = code.indexOf(':'); return i < 0 ? code : `${code.slice(0, i).toUpperCase()}${code.slice(i)}`; };
+
+/** One variant (code) taken out of a national sign holding several: {part, rest}, or null when it is the only one. */
+function splitVariant(data, code) {
+  const all = [...new Set(Object.values(data.languages ?? {}).flatMap((l) => l.codes ?? []))];
+  if (!all.includes(code)) throw new ApiError(404, 'not_found', `${code} is not a code of this national sign.`);
+  if (all.length === 1) return null;
+  const part = structuredClone(data);
+  const rest = structuredClone(data);
+  part.languages = Object.fromEntries(Object.entries(data.languages).filter(([, l]) => l.codes?.includes(code))
+    .map(([lk, l]) => [lk, { ...l, code, codes: [code], text: l.code === code ? l.text : null, description: l.code === code ? l.description : null }]));
+  for (const [lk, l] of Object.entries(rest.languages)) {
+    l.codes = (l.codes ?? []).filter((c) => c !== code);
+    if (!l.codes.length) delete rest.languages[lk];
+    else if (l.code === code) l.code = l.codes[0];
+  }
+  const tag = osmTag(code);
+  part.osm = { ...(data.osm ?? {}), traffic_sign: (data.osm?.traffic_sign ?? []).filter((x) => x === tag) };
+  if (rest.osm) rest.osm.traffic_sign = (rest.osm.traffic_sign ?? []).filter((x) => x !== tag);
+  return { part, rest };
+}
 
 const DESIGN_PROPS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity', 'model'];
 const RELATED_PROPS = ['shape', 'background_color', 'border_color', 'symbol_color'];
@@ -214,24 +239,32 @@ export function registerUnitRoutes(router) {
       const from = container(entry, loc);
       const data = from.c.jurisdictions[jur];
       if (!data) throw new ApiError(404, 'not_found', `${jur} has no national sign there.`);
-      const code = Object.values(data.languages ?? {})[0]?.code ?? jur;
+      const split = typeof body.code === 'string' && body.code ? splitVariant(data, body.code) : null;
+      const code = split ? body.code : Object.values(data.languages ?? {})[0]?.code ?? jur;
       const same = targetRef === row.reference;
       const tRow = same ? row : loadRow(ctx, targetRef);
       if (!same) writable(tRow);
       const tEntry = same ? entry : JSON.parse(tRow.data);
       const dest = container(tEntry, to.loc);
-      if (dest.c.jurisdictions[jur]) {
-        throw new ApiError(409, 'already_there', `${jur} already has a national sign there: edit or remove it first.`);
+      if (split) {
+        // one variant: the others stay; it joins the country's national sign there, if any
+        from.c.jurisdictions[jur] = split.rest;
+        place(dest.c, jur, split.part);
+        panelErrors(ctx, tEntry, dest.c.jurisdictions[jur], `${dest.path}.${jur}`);
+      } else {
+        if (dest.c.jurisdictions[jur]) {
+          throw new ApiError(409, 'already_there', `${jur} already has a national sign there: edit or remove it first.`);
+        }
+        delete from.c.jurisdictions[jur];
+        dest.c.jurisdictions[jur] = data;
+        panelErrors(ctx, tEntry, data, `${dest.path}.${jur}`);
       }
-      delete from.c.jurisdictions[jur];
-      dest.c.jurisdictions[jur] = data;
-      panelErrors(ctx, tEntry, data, `${dest.path}.${jur}`);
       // The design it leaves may now be empty (signs outside the Convention only).
       const pruned = pruneEmptyOtherDesigns(entry);
       const destIndex = same && dest.kind === 'design' ? Number(shiftLoc(to.loc, pruned).slice(1)) : dest.index;
       const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${destIndex + 1}` : `related sign ${destIndex + 1}`}`;
       const note = pruned.length ? ` (empty design ${pruned.map((i) => i + 1).join(', ')} removed)` : '';
-      const comment = (cleanComment(body.comment) || `${code}: moved to ${where}`) + note;
+      const comment = (cleanComment(body.comment) || `${code}: ${split ? 'variant ' : ''}moved to ${where}`) + note;
       save(ctx, row, entry, { userId: user.id, ts, comment });
       if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${code}: moved from ${row.reference}` });
       result = { reference: targetRef, loc: same ? shiftLoc(to.loc, pruned) : to.loc };

@@ -45,6 +45,8 @@ async function render() {
   const path = currentPath();
   const pathOnly = path.split('?')[0];
   const id = ++renderId;
+  // a dialog or drawer belongs to the page it was opened on
+  document.querySelectorAll('dialog[open]').forEach((d) => { d.close(); d.remove(); });
   for (const [rx, view, nav] of routes) {
     const m = rx.exec(pathOnly);
     if (!m) continue;
