@@ -1114,18 +1114,68 @@ describe('editing and merging designs', () => {
   });
 });
 
-describe('groupings of the national signs', () => {
-  test('groupings.json is served with the vocabularies: parameter, labels and ordered values', async () => {
+describe('kinds of a sign', () => {
+  test('a sign gets its own list of kinds; kinds removed leave its national signs with their paired values', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const str = (values) => ({ type: 'string', unit: null, values, description: null });
+    const at = { ...structuredClone(d0.jurisdictions.austria), parameters: { road_class: str(['motorway', 'national']), road_type: str(['A', 'B']) } };
+    const be = { ...structuredClone(d0.jurisdictions.belgium), parameters: { road_class: str(['national']) } };
+    const e = { ...structuredClone(tpl), reference: 'OTHER:W3', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+    e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { austria: at, belgium: be } }];
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
     const c = new Client();
-    const voc = (await c.req('GET', '/api/v1/meta/vocabularies')).data;
-    const road = voc.groupings.find((g) => g.parameter === 'road_class');
-    assert.ok(road, JSON.stringify(voc.groupings));
-    assert.equal(road.pairedWith, 'road_type');
-    assert.equal(road.values[0].value, 'motorway');
-    for (const g of voc.groupings) {
-      assert.ok(g.label.en);
-      for (const v of g.values) assert.ok(v.label.en, `${g.parameter}.${v.value}`);
-    }
+    await signUp(c, 'kinds@example.org', 'Kinds', 'kinds long password');
+    const url = '/api/v1/signs/OTHER%3AW3/kinds';
+    const kind = (value, en) => ({ value, label: { en } });
+    // a national sign gets kinds only once the sign has its list
+    assert.equal((await c.req('PUT', '/api/v1/signs/OTHER%3AW3/units/d0/belgium/kinds', { version: 1, values: ['local'] })).status, 400);
+    // bad lists are refused
+    assert.equal((await c.req('PUT', url, { version: 1, kinds: { values: [kind('Motor way', 'x')] } })).status, 400);
+    assert.equal((await c.req('PUT', url, { version: 1, kinds: { values: [kind('a', 'x'), kind('a', 'y')] } })).status, 400);
+    assert.equal((await c.req('PUT', url, { version: 1, kinds: { values: [{ value: 'a', label: { en: ' ' } }] } })).status, 400);
+    // 1. the list is made: its parameter and pairing are chosen then
+    let r = await c.req('PUT', url, { version: 1, kinds: { parameter: 'road_class', pairedWith: 'road_type', label: { en: 'By road' }, values: [kind('motorway', 'Motorways'), kind('national', 'National roads')] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.kinds, { parameter: 'road_class', pairedWith: 'road_type', label: { en: 'By road' }, values: [kind('motorway', 'Motorways'), kind('national', 'National roads')] });
+    // 2. a kind added, one renamed, the order changed; the parameter cannot change any more
+    r = await c.req('PUT', url, { version: r.data.version, kinds: { parameter: 'other', values: [kind('national', 'National'), kind('motorway', 'Motorways'), { value: 'local', label: { en: 'Local', fr: 'Locales', de: '' } }] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.kinds.parameter, 'road_class');
+    assert.equal(r.data.kinds.pairedWith, 'road_type');
+    assert.deepEqual(r.data.kinds.values.map((v) => v.value), ['national', 'motorway', 'local']);
+    assert.deepEqual(r.data.kinds.values[2].label, { en: 'Local', fr: 'Locales' });
+    // 3. one national sign gets a kind; an unknown kind is refused
+    let v = r.data.version;
+    assert.equal((await c.req('PUT', '/api/v1/signs/OTHER%3AW3/units/d0/belgium/kinds', { version: v, values: ['ring'] })).status, 400);
+    r = await c.req('PUT', '/api/v1/signs/OTHER%3AW3/units/d0/belgium/kinds', { version: v, values: ['national', 'local'] });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    let s = (await sign(c, 'OTHER:W3')).data;
+    assert.deepEqual(s.data.officialSign.designs[0].jurisdictions.belgium.parameters.road_class.values, ['national', 'local']);
+    // 4. motorway leaves the list: austria loses it with its paired road type A
+    r = await c.req('PUT', url, { version: s.version, kinds: { values: [kind('national', 'National'), kind('local', 'Local')] } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    s = (await sign(c, 'OTHER:W3')).data;
+    const p = s.data.officialSign.designs[0].jurisdictions.austria.parameters;
+    assert.deepEqual(p.road_class.values, ['national']);
+    assert.deepEqual(p.road_type.values, ['B']);
+    const hist = JSON.stringify((await c.req('GET', '/api/v1/signs/OTHER%3AW3/revisions')).data);
+    assert.ok(hist.includes('removed Motorways (from 1 national sign(s))'), hist);
+    // 5. a national sign drops all its kinds: the parameter goes
+    r = await c.req('PUT', '/api/v1/signs/OTHER%3AW3/units/d0/belgium/kinds', { version: s.version, values: [] });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    s = (await sign(c, 'OTHER:W3')).data;
+    assert.equal(s.data.officialSign.designs[0].jurisdictions.belgium.parameters, undefined);
+    // 6. no more grouping by kind: the national signs keep their values
+    r = await c.req('PUT', url, { version: s.version, kinds: null });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.kinds, null);
+    s = (await sign(c, 'OTHER:W3')).data;
+    assert.equal(s.data.kinds, undefined);
+    assert.deepEqual(s.data.officialSign.designs[0].jurisdictions.austria.parameters.road_class.values, ['national']);
+    assert.equal((await c.req('PUT', url, { version: s.version, kinds: null })).status, 400);
+    db.prepare("DELETE FROM signs WHERE reference='OTHER:W3'").run();
   });
 });
 

@@ -120,30 +120,33 @@ stay, even with no country). `npm run prune-designs [-- --dry-run]` removes thos
 OTHER pages describe the same sign, the one with the lowest number is the reference for its classification
 (the page says so): the others are grouped into it.
 
-## Grouping the national signs (groupings.json)
+## Kinds of a sign (grouping the national signs)
 
-A sign page lists its national signs design by design. [`groupings.json`](groupings.json) adds other ways to
-group them, as tabs above the designs ("By kind of road" / "By design"). A grouping reads a string parameter
-of the national signs; a sign page shows its tab as soon as one of its national signs has that parameter.
+A sign page lists its national signs design by design. Any sign can also have its own list of **kinds**, to
+group its national signs another way, as tabs above the designs ("By kind of road" / "By design"). On the sign
+page, a contributor clicks "Group by kind" (or "Kinds" once the list exists): they can add, rename, reorder
+and remove kinds, name the tab, or stop grouping by kind. Each national sign tile then gets a "Kinds" button
+to tick its kinds.
+
+The list lives in the sign (`kinds` in [`sign.schema.json`](sign.schema.json)):
 
 ```json
-{ "parameter": "road_class",
-  "pairedWith": "road_type",
-  "label":   { "en": "By kind of road", "fr": "Par type de route", "de": "…", "es": "…" },
-  "unknown": { "en": "Kind of road not given", "fr": "…" },
-  "values": [ { "value": "motorway", "label": { "en": "Motorways", "fr": "Autoroutes" } }, … ] }
+"kinds": { "parameter": "road_class",
+           "pairedWith": "road_type",
+           "label":  { "en": "By kind of road", "fr": "Par type de route" },
+           "values": [ { "value": "motorway", "label": { "en": "Motorways", "fr": "Autoroutes" } }, … ] }
 ```
 
-- `values` gives the order of the groups and their names; a value that is not listed comes after them, under
-  its own name. A national sign with two values (`["motorway", "national"]`) shows in both groups.
+- Each national sign gives its kinds as the values of the string parameter `parameter` (`kind` for a list
+  made on the site). A national sign with two kinds shows in both groups; one without a kind goes under
+  "Kind not given". Empty kinds still show, so that one can fill them.
 - `pairedWith` (optional): a parameter whose values go one by one with those of `parameter`, in the same order
   (`road_type: ["A", "N"]` with `road_class: ["motorway", "national"]`); each group shows only its own ("A"
   among motorways).
-- Labels: one per language of the site; English when one is missing.
-
-To group another kind of sign: give its national signs the parameter (sign editor → national sign →
-"Add a parameter", type `string`), then add a grouping with that parameter to `groupings.json` and deploy.
-The server checks the file when it starts.
+- A kind removed from the list leaves its national signs too (with its paired values). Stopping the grouping
+  keeps the values in the national signs' parameters.
+- API: `PUT /api/v1/signs/{ref}/kinds` `{version, kinds: {label, values} | null}` and
+  `PUT /api/v1/signs/{ref}/units/{loc}/{jur}/kinds` `{version, values}`.
 
 ## Missing pictures from Wikimedia
 

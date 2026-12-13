@@ -10,6 +10,7 @@ import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
+import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
 import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
@@ -149,9 +150,9 @@ function openSignInfo(s, voc, { selectTab }) {
 
 /** The values a national sign shows (speed, width, weight…) with their unit: "50 · 60 · 80 km/h",
  *  "4–10 t" for a long list. Parameters without a known value are left out. */
-function parameterLine(parameters, hide = [], groupings = []) {
-  // the parameters of groupings.json are shown with their names ("Motorways"), not their values ("motorway")
-  const named = (key, v) => local(groupings.find((g) => g.parameter === key)?.values.find((x) => x.value === v)?.label) || v;
+function parameterLine(parameters, hide = [], kinds = null) {
+  // the kinds of the sign are shown with their names ("Motorways"), not their values ("motorway")
+  const named = (key, v) => (kinds && key === kinds.parameter ? kindLabel(kinds.values.find((x) => x.value === v)?.label) || v : v);
   const fmt = (v) => (typeof v === 'number' ? v.toLocaleString(lang) : v);
   const parts = Object.entries(parameters ?? {}).filter(([key, p]) => p.values?.length && !hide.includes(key)).map(([key, p]) => {
     const nums = p.values.every((v) => typeof v === 'number');
@@ -193,59 +194,53 @@ function unitTile(ctx, loc, where, jurKey, jur, { hide = [] } = {}) {
           others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, t('+{n} variant(s)', { n: others })) : null,
           panels ? h('span.badge', { title: t('{n} additional panel(s)', { n: panels }) }, `▭ ${panels}`) : null,
           jur.leftHandTrafficVariant ? h('span.badge', { title: t('left-hand traffic') }, 'LHT') : null),
-        parameterLine(jur.parameters, hide, ctx.voc?.groupings ?? []))),
+        parameterLine(jur.parameters, hide, ctx.sign.data.kinds ?? null))),
     editable ? h('div.tile-actions', {},
-      h('button.btn.small', { type: 'button', title: t('Edit this national sign and its panels'), onclick: () => edit().catch(fail) }, icon('edit'), t('Edit'))) : null);
+      h('button.btn.small', { type: 'button', title: t('Edit this national sign and its panels'), onclick: () => edit().catch(fail) }, icon('edit'), t('Edit')),
+      ctx.sign.data.kinds ? h('button.btn.small', {
+        type: 'button', title: t('Kinds of this national sign'),
+        onclick: () => openUnitKindsDialog(ctx.sign, loc, jurKey, jur, { onSaved: reload }),
+      }, icon('layers'), t('Kinds')) : null) : null);
 }
 
-// --- other groupings of the national signs (groupings.json: kind of road of route number plates…) ----
+// --- kinds of the sign (entry.kinds): another way to group its national signs ---------------------
 
-/** A label of groupings.json in the language of the page ({en, fr, de, es}; English when missing). */
-const local = (label) => label?.[lang] ?? label?.en ?? '';
-
-/** The values of grouping g a national sign has (one or more; a value given twice counts once). */
-const groupValuesOf = (g, jur) => [...new Set(jur.parameters?.[g.parameter]?.values ?? [])].map(String);
-
-/** The values of g.pairedWith that go with value v (same position in both lists): "A" of "A · N" for motorway. */
-function pairedValues(g, jur, v) {
-  const mine = (jur.parameters?.[g.parameter]?.values ?? []).map(String);
-  const paired = jur.parameters?.[g.pairedWith]?.values ?? [];
+/** The values of kinds.pairedWith that go with kind v (same place in both lists): "A" of "A · N" for motorway. */
+function pairedValues(kinds, jur, v) {
+  const mine = (jur.parameters?.[kinds.parameter]?.values ?? []).map(String);
+  const paired = jur.parameters?.[kinds.pairedWith]?.values ?? [];
   return mine.length === paired.length ? paired.filter((_, k) => mine[k] === v) : paired;
 }
 
-/** The groupings of groupings.json some national sign of these designs has a value for. */
-const groupingsOf = (voc, designs) => (voc.groupings ?? []).filter((g) => designs.some((d) => Object.values(d.jurisdictions ?? {}).some((j) => groupValuesOf(g, j).length)));
-
-/** The national signs of every design, grouped by the values of grouping g; a sign with two values shows in both. */
-function groupingView(ctx, designs, g) {
-  const groups = new Map();
+/** The national signs of every design, grouped by kind; a national sign of two kinds shows in both. */
+function kindsView(ctx, designs, kinds) {
+  const groups = new Map(kinds.values.map((x) => [x.value, []])); // every kind, even without national sign yet
   designs.forEach((d, i) => Object.entries(d.jurisdictions ?? {}).forEach(([jurKey, jur]) => {
-    const values = groupValuesOf(g, jur).length ? groupValuesOf(g, jur) : [null];
+    const values = kindsOf(kinds, jur).length ? kindsOf(kinds, jur) : [null];
     for (const v of values) groups.set(v, [...(groups.get(v) ?? []), { i, jurKey, jur }]);
   }));
-  const order = g.values.map((x) => x.value);
+  const order = kinds.values.map((x) => x.value);
   const rank = (v) => (v === null ? 1e6 : order.includes(v) ? order.indexOf(v) : 1e5);
-  const name = (v) => (v === null ? local(g.unknown) || t('Not given') : local(g.values.find((x) => x.value === v)?.label) || v.replace(/_/g, ' '));
+  const name = (v) => (v === null ? t('Kind not given') : kindLabel(kinds.values.find((x) => x.value === v)?.label) || v.replace(/_/g, ' '));
   return h('div.by-type', {}, [...groups].sort((a, b) => rank(a[0]) - rank(b[0]) || String(a[0]).localeCompare(String(b[0]))).map(([v, items]) => h('section.type-group', {},
     h('h3', {}, name(v), ' ', h('span.muted', {}, `(${items.length})`)),
-    h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || a.i - b.i).map(({ i, jurKey, jur }) => {
-      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur, { hide: [g.parameter] });
+    items.length ? h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || a.i - b.i).map(({ i, jurKey, jur }) => {
+      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur, { hide: [kinds.parameter] });
       tile.querySelector('.tile-badges')?.prepend(h('span.badge.design-badge', { title: lookText(designs[i]) }, t('Design {n}', { n: i + 1 })));
-      // the paired parameter: only its values that go with this group
-      const shown = g.pairedWith && v !== null ? tile.querySelector(`.tile-params .param[data-key="${g.pairedWith}"]`) : null;
-      if (shown) shown.textContent = pairedValues(g, jur, v).join(' · ');
+      // the paired parameter: only its values that go with this kind
+      const shown = kinds.pairedWith && v !== null ? tile.querySelector(`.tile-params .param[data-key="${kinds.pairedWith}"]`) : null;
+      if (shown) shown.textContent = pairedValues(kinds, jur, v).join(' · ');
       return tile;
-    })))));
+    })) : h('p.muted.small', {}, t('No national sign of this kind yet.')))));
 }
 
-/** Tabs above the national signs: one per grouping of groupings.json the sign uses, then "By design". */
+/** A sign with kinds: tabs "By kind" (its name can be set) and "By design" above its national signs. */
 function designsOrTypes(ctx, designs, byDesign) {
-  const groupings = groupingsOf(ctx.voc, designs);
-  if (!groupings.length) return byDesign;
-  const views = new Map([...groupings.map((g) => [g.parameter, { label: local(g.label), view: groupingView(ctx, designs, g) }]),
-    ['design', { label: t('By design'), view: byDesign }]]);
-  let mode = groupings[0].parameter;
-  try { const saved = localStorage.getItem('pmx_group'); if (views.has(saved)) mode = saved; } catch { /* default */ }
+  const kinds = ctx.sign.data.kinds;
+  if (!kinds) return byDesign;
+  const views = new Map([['kind', { label: kindLabel(kinds.label) || t('By kind'), view: kindsView(ctx, designs, kinds) }], ['design', { label: t('By design'), view: byDesign }]]);
+  let mode = 'kind';
+  try { if (localStorage.getItem('pmx_group') === 'design') mode = 'design'; } catch { /* default */ }
   if (ctx.wanted?.startsWith('d')) mode = 'design'; // a link to one design (?tab=d2) shows it
   const buttons = new Map([...views].map(([k, x]) => [k, h('button', { type: 'button', role: 'tab' }, x.label)]));
   const show = (m) => {
@@ -557,10 +552,13 @@ export async function viewSign(ref) {
     h('section.sign-section', {},
       h('div.row.between', {},
         h('h2', {}, t('Designs ({n})', { n: designs.length })),
-        ctx.editable ? h('button.btn', {
+        ctx.editable ? h('div.row', {}, h('button.btn', {
+          type: 'button', title: t('Group the national signs of this sign by kind, besides its designs'),
+          onclick: () => openKindsDialog(s, { onSaved: () => navigate(`#${currentPath()}`) }),
+        }, icon('layers'), d.kinds ? t('Kinds') : t('Group by kind')), h('button.btn', {
           type: 'button', title: t('A look some countries use that the Convention does not draw'),
           onclick: () => openAddDesignDialog(s, voc).catch((err) => toast(err.message, 'error')),
-        }, icon('plus'), t('Add a design')) : null),
+        }, icon('plus'), t('Add a design'))) : null),
       designsOrTypes(ctx, designs, tabs(ctx, designItems, { label: t('Designs'), empty: t('No design.') }))),
     h('section.sign-section', {},
       h('h2', {}, t('Related signs ({n})', { n: relatedItems.length })),

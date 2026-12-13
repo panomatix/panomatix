@@ -815,3 +815,9 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .sign-result.current { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .sign-result img, .sign-result .noimg { width: 64px; height: 64px; object-fit: contain; }
 .sign-result .sr-name { font-size: .85rem; line-height: 1.25; }
+
+/* List of kinds of a sign (dialog) */
+.kind-list { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.kind-row { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem 11rem auto auto auto; gap: 8px; align-items: center; }
+.kind-row code { max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kind-row input { margin: 0; }

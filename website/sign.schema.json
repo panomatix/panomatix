@@ -53,6 +53,31 @@
       "type": "array",
       "items": { "$ref": "#/$defs/relatedSign" },
       "maxItems": 200
+    },
+    "kinds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parameter", "values"],
+      "description": "Kinds the national signs of this sign are grouped by on its page, besides its designs (e.g. motorway, national road… for route number plates). Each national sign gives its kinds as the values of the string parameter `parameter`.",
+      "properties": {
+        "parameter": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,40}$", "description": "Parameter of the national signs holding their kinds." },
+        "pairedWith": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,40}$", "description": "Optional parameter whose values go one by one with the kinds, in the same order (road_type \"A\", \"N\" with road_class \"motorway\", \"national\")." },
+        "label": { "$ref": "#/$defs/i18nText", "description": "Name of the grouping, per language (default: \"By kind\")." },
+        "values": {
+          "type": "array",
+          "maxItems": 100,
+          "description": "The kinds, in the order they are shown.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "label"],
+            "properties": {
+              "value": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_]{0,40}$" },
+              "label": { "$ref": "#/$defs/i18nText" }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
