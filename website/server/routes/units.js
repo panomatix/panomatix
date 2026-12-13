@@ -158,7 +158,7 @@ function save(ctx, row, entry, { userId, ts, comment }) {
   return true;
 }
 
-function panelErrors(ctx, entry, data, path) {
+export function panelErrors(ctx, entry, data, path) {
   const errs = checkPanels(ctx, entry, data.countryCode, data.additional, `${path}.additional`).filter((x) => x.level === 'error');
   if (errs.length) {
     throw new ApiError(422, 'invalid_panels', 'Some additional panels cannot be added.', { details: errs.map((e) => ({ path: e.path, message: e.message })) });

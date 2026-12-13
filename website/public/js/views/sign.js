@@ -2,7 +2,7 @@
 // Below, the designs and the related signs as tabs; in each tab, one tile per national sign
 // with three actions: Info, Move, Edit.
 import { can, countries, del, get, post, put, session, signPath, vocab } from '../api.js';
-import { add, confirmDialog, flag, fmtDate, h, signHref, toast } from '../dom.js';
+import { add, confirmDialog, downloadLink, downloadable, flag, fmtDate, h, setDownload, signHref, toast } from '../dom.js';
 import { currentPath, navigate } from '../app.js';
 import { displayName } from './list.js';
 import { addUnit, codesOf, mainCode, openMoveDialog, openMoveManyDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
@@ -10,7 +10,7 @@ import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
-import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openMergeDesignDialog, openMergeDialog } from './designs.js';
+import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -151,7 +151,7 @@ function openSignInfo(s, voc, { selectTab }) {
  *  "4–10 t" for a long list. Parameters without a known value are left out. */
 function parameterLine(parameters) {
   const fmt = (v) => (typeof v === 'number' ? v.toLocaleString(lang) : v);
-  const parts = Object.entries(parameters ?? {}).filter(([, p]) => p.values?.length).map(([key, p]) => {
+  const parts = Object.entries(parameters ?? {}).filter(([key, p]) => p.values?.length && key !== 'road_class').map(([key, p]) => {
     const nums = p.values.every((v) => typeof v === 'number');
     const shown = nums && p.values.length > 3 ? `${fmt(Math.min(...p.values))}–${fmt(Math.max(...p.values))}` : p.values.map(fmt).join(' · ');
     return h('span.param', { title: `${p.description ?? key}` }, shown, p.unit ? ` ${p.unit}` : '');
@@ -183,7 +183,7 @@ function unitTile(ctx, loc, where, jurKey, jur) {
     editable ? h('span.tile-check', { 'aria-hidden': 'true' }, icon('check')) : null,
     // the whole card opens the national sign (details and every action)
     h('button.tile-main', { type: 'button', title: t('Details and actions'), onclick: info },
-      h('span.tile-img', {}, img ? signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)) : h('span.noimg', {}, t('no image'))),
+      h('span.tile-img', {}, img ? [signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)), downloadLink(img)] : h('span.noimg', {}, t('no image'))),
       h('span.tile-id', {},
         h('span.tile-country', {}, flag(jur.countryCode, { title: jur.countryCode.toUpperCase() }), ' ', pretty(jurKey)),
         h('code', { title: code }, code || '—'),
@@ -194,6 +194,74 @@ function unitTile(ctx, loc, where, jurKey, jur) {
         parameterLine(jur.parameters))),
     editable ? h('div.tile-actions', {},
       h('button.btn.small', { type: 'button', title: t('Edit this national sign and its panels'), onclick: () => edit().catch(fail) }, icon('edit'), t('Edit'))) : null);
+}
+
+// --- national signs by road type (route number plates) --------------------------------------------
+
+/** Kinds of road shared by every country (parameter road_class), in the order they are shown. */
+const ROAD_CLASSES = {
+  motorway: 'Motorways', expressway: 'Expressways', national: 'National roads', regional: 'Regional roads',
+  local: 'Local roads', european: 'European routes', asian_highway: 'Asian Highways', ring: 'Ring roads', detour: 'Detours',
+};
+const ROAD_CLASS_ORDER = Object.keys(ROAD_CLASSES);
+
+/** Kinds of road of a national sign (road_class gives one per road_type prefix, in the same order). */
+const roadClassesOf = (jur) => [...new Set(jur.parameters?.road_class?.values ?? [])];
+
+/** The road_type prefixes of a national sign that are of kind c ("A" of "A · N" for motorways). */
+function prefixesOfClass(jur, c) {
+  const kinds = jur.parameters?.road_class?.values ?? [];
+  const prefixes = jur.parameters?.road_type?.values ?? [];
+  return kinds.length === prefixes.length ? prefixes.filter((_, k) => kinds[k] === c) : prefixes;
+}
+
+/** True when the national signs of a sign say which kind of road they are for. */
+const hasRoadClasses = (designs) => designs.some((d) => Object.values(d.jurisdictions ?? {}).some((j) => roadClassesOf(j).length));
+
+/** The national signs of every design, grouped by kind of road; one plate used for two kinds shows in both. */
+function roadTypeView(ctx, designs) {
+  const groups = new Map();
+  designs.forEach((d, i) => Object.entries(d.jurisdictions ?? {}).forEach(([jurKey, jur]) => {
+    const classes = roadClassesOf(jur).length ? roadClassesOf(jur) : ['unclassified'];
+    for (const c of classes) groups.set(c, [...(groups.get(c) ?? []), { i, jurKey, jur }]);
+  }));
+  const rank = (c) => (c === 'unclassified' ? 1e3 : ROAD_CLASS_ORDER.includes(c) ? ROAD_CLASS_ORDER.indexOf(c) : 500);
+  return h('div.by-type', {}, [...groups].sort((a, b) => rank(a[0]) - rank(b[0])).map(([c, items]) => h('section.type-group', {},
+    h('h3', {}, c === 'unclassified' ? t('Kind of road not given') : t(ROAD_CLASSES[c] ?? c.replace(/_/g, ' ')), ' ', h('span.muted', {}, `(${items.length})`)),
+    h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || a.i - b.i).map(({ i, jurKey, jur }) => {
+      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur);
+      tile.querySelector('.tile-badges')?.prepend(h('span.badge.design-badge', { title: lookText(designs[i]) }, t('Design {n}', { n: i + 1 })));
+      const shown = tile.querySelector('.tile-params .param'); // road_type: only the prefixes of this kind of road
+      if (shown && c !== 'unclassified') shown.textContent = prefixesOfClass(jur, c).join(' · ');
+      return tile;
+    })))));
+}
+
+/** For signs whose national signs give their kind of road: a switch between the designs and the kinds of road. */
+function designsOrTypes(ctx, designs, byDesign) {
+  if (!hasRoadClasses(designs)) return byDesign;
+  const byType = roadTypeView(ctx, designs);
+  let mode = 'type';
+  try { mode = localStorage.getItem('pmx_group') === 'design' ? 'design' : 'type'; } catch { /* default */ }
+  if (ctx.wanted?.startsWith('d')) mode = 'design'; // a link to one design (?tab=d2) shows it
+  const buttons = {
+    type: h('button', { type: 'button', role: 'tab' }, t('By kind of road')),
+    design: h('button', { type: 'button', role: 'tab' }, t('By design')),
+  };
+  const show = (m) => {
+    mode = m;
+    byType.hidden = m !== 'type';
+    byDesign.hidden = m !== 'design';
+    for (const [k, b] of Object.entries(buttons)) b.setAttribute('aria-selected', String(k === m));
+  };
+  for (const [k, b] of Object.entries(buttons)) {
+    b.addEventListener('click', () => {
+      show(k);
+      try { localStorage.setItem('pmx_group', k); } catch { /* not remembered */ }
+    });
+  }
+  show(mode);
+  return h('div', {}, h('div.seg.group-switch', { role: 'tablist', 'aria-label': t('Group the national signs') }, buttons.type, buttons.design), byType, byDesign);
 }
 
 function tilesGrid(ctx, loc, where, jurs, props) {
@@ -275,6 +343,7 @@ function officialStrip(ctx, heroImg) {
         title: labelsText(im.labels),
         onclick: () => {
           heroImg.src = im.url;
+          setDownload(heroImg, im.url);
           heroImg.title = labelsText(im.labels);
           strip.querySelectorAll('.official-thumb').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
         },
@@ -322,8 +391,8 @@ function designPanel(ctx, d, i) {
   return [
     h('div.tabpanel-head', {},
       official.length || national ? h('div.tab-models', {}, official.length
-        ? official.map((im) => h('img', { src: im.url, alt: im.name, title: t('Official model (Vienna Convention)') }))
-        : h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') })) : null,
+        ? official.map((im) => downloadable(h('img', { src: im.url, alt: im.name, title: t('Official model (Vienna Convention)') }), im.url))
+        : downloadable(h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') }), national)) : null,
       h('div', {},
         h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.ref, d) ? h('span.badge.warn', { title: t('No version of the Convention draws this design: some countries use it.') }, t('unofficial')) : null),
         h('p.design-look', {}, lookText(d) || '—'),
@@ -341,6 +410,10 @@ function designPanel(ctx, d, i) {
             type: 'button', title: t('Move its countries to another design of this sign, then remove it'),
             onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }),
           }, icon('merge'), t('Merge with another design')) : null,
+          mayChange ? h('button.btn.small', {
+            type: 'button', title: t('Move this design and its national signs to another sign or category'),
+            onclick: () => openMoveDesignDialog(ctx.sign, i, ctx.voc, { imageOf: firstImage }),
+          }, icon('move'), t('Move to another sign')) : null,
           mayChange ? h('button.btn.small.danger', {
             type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
             onclick: () => openDeleteDesignDialog(ctx.sign, i),
@@ -354,7 +427,7 @@ function relatedPanel(ctx, r, i) {
   const props = { shape: r.shape, background_color: r.background_color ?? r.background, border_color: r.border_color ?? r.border };
   return [
     h('div.tabpanel-head', {},
-      firstImage(r.jurisdictions, ctx.images) ? h('div.tab-models', {}, h('img', { src: firstImage(r.jurisdictions, ctx.images), alt: '' })) : null,
+      firstImage(r.jurisdictions, ctx.images) ? h('div.tab-models', {}, downloadable(h('img', { src: firstImage(r.jurisdictions, ctx.images), alt: '' }), firstImage(r.jurisdictions, ctx.images))) : null,
       h('div', {},
         h('h3', {}, displayName(r.name) || r.reference, ' ', isRef(r.reference) ? h('a', { href: signHref(r.reference) }, h('code.ref', {}, r.reference)) : h('code.ref', {}, r.reference)),
         h('div.chips', {}, ['shape', 'background_color', 'border_color', 'symbol_color', 'background', 'border'].filter((p) => r[p] !== undefined && r[p] !== null).map((p) => h('span.chip', { title: p }, `${p.replace(/_/g, ' ')}: ${r[p]}`))),
@@ -467,7 +540,7 @@ export async function viewSign(ref) {
       h('a', { href: `#/signs?${new URLSearchParams({ ...(ref.startsWith('OTHER:') ? { kind: 'other' } : {}), category: d.category })}` }, `${d.category.split('-').at(-1)} — ${t(voc.categoryNames[d.category.split('-').at(-1)] ?? d.category)}`), ' / ',
       h('span', {}, ref)),
     h('header.sign-hero', {},
-      hero ? heroImg : null,
+      hero ? downloadable(heroImg, hero) : null,
       h('div.hero-id', {},
         h('h1.sign-name', {}, displayName(d.name) || ref),
         h('code.ref.big', {}, ref),
@@ -490,7 +563,7 @@ export async function viewSign(ref) {
           type: 'button', title: t('A look some countries use that the Convention does not draw'),
           onclick: () => openAddDesignDialog(s, voc).catch((err) => toast(err.message, 'error')),
         }, icon('plus'), t('Add a design')) : null),
-      tabs(ctx, designItems, { label: t('Designs'), empty: t('No design.') })),
+      designsOrTypes(ctx, designs, tabs(ctx, designItems, { label: t('Designs'), empty: t('No design.') }))),
     h('section.sign-section', {},
       h('h2', {}, t('Related signs ({n})', { n: relatedItems.length })),
       h('p.small.muted', {}, t('National signs attached to this sign without being one of its designs (another symbol, a local variant…).')),

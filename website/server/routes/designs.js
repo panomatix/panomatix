@@ -15,10 +15,10 @@ import { addRevision, now, storeSign, transaction } from '../db.js';
 import { labelsKey } from '../images.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
-import { normalizeEntry, validateEntry } from '../validation.js';
+import { CATEGORY_NAMES, normalizeEntry, validateEntry } from '../validation.js';
 import { DESIGN_LABELS, countries, newDesignFrom, place } from '../changeset.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
-import { cleanComment, container, firstImage, loadRow, pruneEmptyOtherDesigns, writable } from './units.js';
+import { cleanComment, container, firstImage, loadRow, panelErrors, pruneEmptyOtherDesigns, writable } from './units.js';
 
 /** "VIENNA:A-01.1" / category "OTHER-A" -> "A". */
 const letterOf = (entry) => entry.category?.split('-').at(-1) ?? '';
@@ -61,6 +61,30 @@ function mayChange(user, row, d, what) {
   if (row.reference.startsWith('VIENNA') && d.versions?.length && !['moderator', 'admin'].includes(user.role)) {
     throw new ApiError(403, 'forbidden', `A design drawn by the Convention can only be ${what} by a moderator.`);
   }
+}
+
+/** Every national sign of design `src` joins design `dst` (a country already there: one national sign keeping
+ *  everything of both, see mergeNational); legacy references, versions, notes and Wikidata ID too. */
+function absorbDesign(dst, src, { versions = true } = {}) {
+  let added = 0;
+  let merged = 0;
+  for (const [jur, data] of Object.entries(src.jurisdictions ?? {})) {
+    if (place(dst, jur, data) === 'added') added += 1;
+    else merged += 1;
+  }
+  dst.legacyReferences = [...new Set([...(dst.legacyReferences ?? []), ...(src.legacyReferences ?? [])])];
+  if (versions) dst.versions = [...new Set([...(dst.versions ?? []), ...(src.versions ?? [])])].sort();
+  const notes = [...new Set([...(dst.notes ?? []), ...(src.notes ?? [])])].slice(0, 50);
+  if (notes.length) dst.notes = notes;
+  if ((!dst.wikidata || dst.wikidata === EMPTY_WIKIDATA) && src.wikidata && src.wikidata !== EMPTY_WIKIDATA) dst.wikidata = src.wikidata;
+  return { added, merged };
+}
+
+/** A free reference for a new OTHER sign of this letter (renumberOthers then gives it its place). */
+function newOtherReference(db, letter) {
+  const nums = db.prepare('SELECT reference FROM signs WHERE reference LIKE ?').all(`OTHER:${letter}%`)
+    .filter((r) => otherLetter(r.reference) === letter).map((r) => Number(/(\d+)$/.exec(r.reference)?.[1] ?? 0));
+  return `OTHER:${letter}${Math.max(0, ...nums) + 1}`;
 }
 
 const lookOf = (d) => DESIGN_LABELS.map((k) => d[k]).filter((v) => v && v !== 'none').join(' ');
@@ -106,6 +130,90 @@ export function registerDesignRoutes(router) {
     send(ctx, 200, { reference: ctx.params.ref, loc: `d${index}`, version: loadRow(ctx, ctx.params.ref).version });
   });
 
+  // Move a design, with all its national signs, to another sign (any category), or to a new sign outside
+  // the Convention in a chosen category. In the target it becomes a new design, or joins design `into`.
+  //   POST /api/v1/signs/{ref}/designs/{index}/move
+  //        {version, to: "VIENNA:F-01.1" | {category: "F"}, to_version?, into?: index | "new", name?, comment}
+  // An OTHER sign left without any country is deleted (restorable), its reference kept by the target.
+  router.add('POST', '/api/v1/signs/:ref/designs/:index/move', async (ctx) => {
+    const user = requireUser(ctx);
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
+    const index = Number(ctx.params.index);
+    const toNew = body.to && typeof body.to === 'object' ? String(body.to.category ?? '') : null;
+    if (toNew !== null && !(toNew in CATEGORY_NAMES)) throw new ApiError(400, 'invalid_category', 'Choose a category: A to H, S or SD.');
+    const toRef = toNew === null && typeof body.to === 'string' ? body.to : '';
+    if (toNew === null && (!toRef || toRef === ctx.params.ref)) throw new ApiError(400, 'invalid_target', 'Choose another sign, or a category for a new sign.');
+    const ts = now();
+    let result;
+    transaction(ctx.db, () => {
+      const row = loadRow(ctx, ctx.params.ref);
+      writable(row, body.version);
+      const entry = JSON.parse(row.data);
+      const designs = entry.officialSign?.designs ?? [];
+      const src = Number.isInteger(index) ? designs[index] : null;
+      if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
+      mayChange(user, row, src, 'moved');
+      // the design as it is, without the Convention versions: the target sign does not draw it
+      const moving = { ...structuredClone(src), versions: [] };
+      let tRow = null;
+      let target;
+      if (toNew !== null) {
+        const name = typeof body.name === 'string' && body.name.trim() ? { en: body.name.trim().slice(0, 300) } : structuredClone(entry.name ?? {});
+        target = {
+          reference: newOtherReference(ctx.db, toNew), category: `OTHER-${toNew}`, legacyReferences: [], wikidata: EMPTY_WIKIDATA,
+          name, description: structuredClone(entry.description ?? {}), note: 'National sign without a Vienna 2023 equivalent.',
+          relatedSigns: [], officialSign: { designs: [], additional: { top: [], bottom: [] } },
+        };
+      } else {
+        tRow = loadRow(ctx, toRef);
+        writable(tRow, Number.isInteger(body.to_version) ? body.to_version : undefined);
+        target = JSON.parse(tRow.data);
+      }
+      const tDesigns = target.officialSign.designs;
+      let into = body.into;
+      if (into === undefined || into === null) {
+        const same = tDesigns.findIndex((d) => labelsKey(d) === labelsKey(moving));
+        into = same >= 0 ? same : 'new';
+      }
+      let added = 0;
+      let merged = 0;
+      if (into === 'new') {
+        tDesigns.push(moving);
+        into = tDesigns.length - 1;
+        added = Object.keys(moving.jurisdictions ?? {}).length;
+      } else {
+        if (!Number.isInteger(into) || !tDesigns[into]) throw new ApiError(400, 'unknown_design', `${target.reference} has no design ${Number(into) + 1}.`);
+        ({ added, merged } = absorbDesign(tDesigns[into], moving, { versions: false }));
+      }
+      // the panels of the national signs that came: admissible on the target sign?
+      for (const jur of Object.keys(moving.jurisdictions ?? {})) {
+        const data = tDesigns[into].jurisdictions?.[jur];
+        if (data) panelErrors(ctx, target, data, `$.officialSign.designs[${into}].jurisdictions.${jur}`);
+      }
+      designs.splice(index, 1);
+      const empty = row.reference.startsWith('OTHER:') && countries(entry).size === 0;
+      if (empty) target.legacyReferences = [...new Set([...(target.legacyReferences ?? []), row.reference])];
+      const note = cleanComment(body.comment);
+      const what = `design ${index + 1} (${lookOf(src)}, ${added + merged} national sign(s))`;
+      if (tRow) {
+        store(ctx, tRow, target, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}${what} moved from ${row.reference} into design ${into + 1}${merged ? `; ${merged} joined the same country's national sign` : ''}` });
+      } else {
+        normalizeEntry(target);
+        const errors = validateEntry(target);
+        if (errors.length) throw new ApiError(422, 'validation_failed', `${target.reference} would not match the database schema.`, { details: errors });
+        storeSign(ctx.db, target, { version: 1, userId: user.id, ts, insert: true });
+        ctx.images.learnEntry(target);
+        addRevision(ctx.db, { reference: target.reference, version: 1, action: 'create', entry: target, comment: `${note ? `${note} — ` : ''}New sign for ${what} of ${row.reference}`, userId: user.id, ts });
+      }
+      store(ctx, row, entry, { userId: user.id, ts, deleted: empty, comment: `${note ? `${note} — ` : ''}Design ${index + 1} moved to ${target.reference}${empty ? `; no country left: merged into ${target.reference}` : ''}` });
+      const renamed = renumberOthers(ctx.db, [otherLetter(row.reference), otherLetter(target.reference)], { userId: user.id, ts });
+      result = { reference: renamed.get(target.reference) ?? target.reference, loc: `d${into}`, from: renamed.get(row.reference) ?? row.reference, deleted: empty, moved: added + merged, merged };
+    });
+    send(ctx, 200, result);
+  });
+
   // Merge a design into another design of the same sign: its national signs join the other one (a country
   // already there becomes one national sign with both codes), its legacy references, versions and notes too;
   // then it is removed.
@@ -129,17 +237,7 @@ export function registerDesignRoutes(router) {
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       if (!dst) throw new ApiError(400, 'unknown_design', `${row.reference} has no design ${Number(into) + 1}.`);
       mayChange(user, row, src, 'merged');
-      let added = 0;
-      let merged = 0;
-      for (const [jur, data] of Object.entries(src.jurisdictions ?? {})) {
-        if (place(dst, jur, data) === 'added') added += 1;
-        else merged += 1;
-      }
-      dst.legacyReferences = [...new Set([...(dst.legacyReferences ?? []), ...(src.legacyReferences ?? [])])];
-      dst.versions = [...new Set([...(dst.versions ?? []), ...(src.versions ?? [])])].sort();
-      const notes = [...new Set([...(dst.notes ?? []), ...(src.notes ?? [])])].slice(0, 50);
-      if (notes.length) dst.notes = notes;
-      if ((!dst.wikidata || dst.wikidata === EMPTY_WIKIDATA) && src.wikidata && src.wikidata !== EMPTY_WIKIDATA) dst.wikidata = src.wikidata;
+      const { added, merged } = absorbDesign(dst, src);
       designs.splice(index, 1);
       const left = into > index ? into - 1 : into;
       const moved = added + merged ? ` (${added + merged} national sign(s)${merged ? `, ${merged} joined to the same country's` : ''})` : '';

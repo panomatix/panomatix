@@ -1,5 +1,29 @@
 // Tiny DOM helpers. Content is always inserted as text nodes, never as HTML, so user data cannot inject markup.
 import { t } from './i18n.js';
+import { icon } from './icons.js';
+
+/** A picture with a button in its corner that downloads the file (named as on the server, e.g. FR-M10a.svg). */
+export function downloadable(img, url) {
+  if (!img || !url) return img;
+  return h('span.dl-wrap', {}, img, downloadLink(url));
+}
+
+/** The download button alone, for a box that is already positioned (e.g. a tile's picture). */
+export function downloadLink(url) {
+  const link = h('a.dl-btn', { onclick: (e) => e.stopPropagation() }, icon('download')); // inside a clickable tile: download only
+  setDownload(link, url);
+  return link;
+}
+
+/** Point a download button (or the one next to a picture made by downloadable()) at another file. */
+export function setDownload(el, url) {
+  const link = el.matches('.dl-btn') ? el : el.parentElement?.querySelector(':scope > .dl-btn');
+  if (!link) return;
+  const file = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'image');
+  const label = t('Download {file}', { file });
+  Object.assign(link, { href: url, download: file, title: label });
+  link.setAttribute('aria-label', label);
+}
 
 export function h(tag, attrs = {}, ...children) {
   const [name, ...classes] = tag.split('.');

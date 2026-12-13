@@ -1114,6 +1114,84 @@ describe('editing and merging designs', () => {
   });
 });
 
+describe('designs keep every national sign when merged or moved', () => {
+  test('merging keeps codes, texts, parameters and panels of both; a design moves to another sign or to a new one', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const [d0, d1] = tpl.officialSign.designs;
+    const nat = (code, extra = {}) => ({
+      countryCode: 'at', languages: { de: { code, codes: [code], text: null, description: null } },
+      additional: { top: [], bottom: [] }, osm: { traffic_sign: [code.toUpperCase()] }, ...extra,
+    });
+    const make = (ref, designs) => {
+      const e = { ...structuredClone(tpl), reference: ref, category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = designs;
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    const look = (d, jurisdictions) => ({ ...structuredClone(d), versions: [], jurisdictions });
+    make('OTHER:W1', [
+      look(d0, { austria: nat('at:Q1', { parameters: { distance: { type: 'number', unit: 'm', values: [100], description: null } } }) }),
+      look(d1, {
+        austria: nat('at:Q2', {
+          leftHandTrafficVariant: true,
+          parameters: { distance: { type: 'number', unit: 'm', values: [200], description: null }, kind: { type: 'string', unit: null, values: ['x'], description: null } },
+          additional: { top: [], bottom: [{ index: 1, reference: ['VIENNA:C-14.1'] }] },
+        }),
+        belgium: structuredClone(d0.jurisdictions.belgium),
+      }),
+    ]);
+    // texts are set after normalisation: what each national sign says
+    const row = db.prepare('SELECT data FROM signs WHERE reference=?').get('OTHER:W1');
+    const w1 = JSON.parse(row.data);
+    w1.officialSign.designs[0].jurisdictions.austria.languages.de.text = 'Halt';
+    w1.officialSign.designs[1].jurisdictions.austria.languages.de.text = 'Stopp';
+    db.prepare('UPDATE signs SET data=? WHERE reference=?').run(JSON.stringify(w1), 'OTHER:W1');
+    make('OTHER:W2', [look(d0, { finland: structuredClone(d0.jurisdictions.finland) })]);
+
+    const c = new Client();
+    await signUp(c, 'keeper@example.org', 'Keeper', 'keeper long password');
+    // 1. design 2 merges into design 1: austria is on both
+    let s = (await sign(c, 'OTHER:W1')).data;
+    let r = await c.req('POST', '/api/v1/signs/OTHER%3AW1/designs/1/merge', { version: s.version, into: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    s = (await sign(c, 'OTHER:W1')).data;
+    const at = s.data.officialSign.designs[0].jurisdictions.austria;
+    assert.deepEqual(at.languages.de.codes, ['at:Q1', 'at:Q2']);
+    assert.equal(at.languages.de.text, 'Halt / Stopp');
+    assert.deepEqual(at.osm.traffic_sign, ['AT:Q1', 'AT:Q2']);
+    assert.deepEqual(at.parameters.distance.values, [100, 200]);
+    assert.deepEqual(at.parameters.kind.values, ['x']);
+    assert.deepEqual(at.additional.bottom, [{ index: 1, reference: ['VIENNA:C-14.1'] }]);
+    assert.equal(at.leftHandTrafficVariant, true);
+    assert.deepEqual(Object.keys(s.data.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium']);
+
+    // 2. the only design of Q4 moves into design 1 of Q3: Q4 is left empty, deleted, its reference kept by Q3
+    const q4 = (await sign(c, 'OTHER:W2')).data;
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AW2/designs/0/move', { version: q4.version, to: 'OTHER:W1', into: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.deleted, true);
+    const q3ref = r.data.reference;
+    s = (await sign(c, q3ref)).data;
+    assert.deepEqual(Object.keys(s.data.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium', 'finland']);
+    assert.ok(s.data.legacyReferences.some((x) => x.startsWith('OTHER:W')), JSON.stringify(s.data.legacyReferences));
+
+    // 3. that design moves to a new sign of category F: every national sign goes with it
+    r = await c.req('POST', `/api/v1/signs/${encodeURIComponent(q3ref)}/designs/0/move`, { version: s.version, to: { category: 'F' }, name: 'Moved sign' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.match(r.data.reference, /^OTHER:F\d+$/);
+    const f = (await sign(c, r.data.reference)).data;
+    assert.equal(f.data.category, 'OTHER-F');
+    assert.equal(f.data.name.en, 'Moved sign');
+    assert.deepEqual(Object.keys(f.data.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium', 'finland']);
+    assert.deepEqual(f.data.officialSign.designs[0].jurisdictions.austria.languages.de.codes, ['at:Q1', 'at:Q2']);
+    // a design drawn by the Convention: only moderators move it
+    const v = (await sign(c, 'VIENNA:B-01.1')).data;
+    assert.equal((await c.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/designs/1/move', { version: v.version, to: { category: 'F' } })).status, 403);
+    assert.equal((await c.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/designs/1/move', { version: v.version, to: { category: 'Z' } })).status, 400);
+    db.prepare("DELETE FROM signs WHERE reference LIKE 'OTHER:W%' OR reference=?").run(r.data.reference);
+  });
+});
+
 describe('moving one variant', () => {
   test('only that code moves, with its OSM tag; it joins the country already there', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));

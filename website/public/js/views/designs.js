@@ -249,6 +249,110 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
 }
 
+// --- Move a design to another sign or category -----------------------------------------------------
+
+/** Move design i, with all its national signs, to another sign (as a new design or into one of its designs)
+ *  or to a new sign outside the Convention in a chosen category. */
+export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
+  const ref = sign.data.reference;
+  const designs = sign.data.officialSign.designs;
+  const d = designs[i];
+  const units = Object.keys(d.jurisdictions ?? {}).length;
+  const left = designs.reduce((n, x, k) => n + (k === i ? 0 : Object.keys(x.jurisdictions ?? {}).length), 0)
+    + (sign.data.relatedSigns ?? []).reduce((n, x) => n + Object.keys(x.jurisdictions ?? {}).length, 0);
+  const emptied = ref.startsWith('OTHER:') && left === 0;
+  const radio = (value, checked) => h('input', { type: 'radio', name: 'pmx-move-design', value, checked });
+  const toSign = radio('sign', true);
+  const toNew = radio('new', false);
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+
+  // an existing sign: search it, then choose the design its national signs join
+  const search = h('input', { type: 'search', list: 'pmx-move-design-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
+  const dl = h('datalist', { id: 'pmx-move-design-signs' });
+  search.addEventListener('input', debounce(async () => {
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
+      dl.replaceChildren(...r.items.filter((it) => it.reference !== ref).map((it) => h('option', { value: it.reference }, displayName(it.name))));
+    } catch { /* best effort */ }
+  }, 250));
+  const targetBox = h('div');
+  let target = null;
+  let into = 'new';
+  const showTarget = async () => {
+    const r = search.value.trim();
+    target = null;
+    if (!r || r === ref) { targetBox.replaceChildren(); return; }
+    try { target = await get(signPath(r)); } catch (err) { targetBox.replaceChildren(h('p.error', {}, err.message)); return; }
+    if (target.deleted) { target = null; targetBox.replaceChildren(h('p.error', {}, t('This sign has been deleted. Moderators can restore it.'))); return; }
+    const tDesigns = target.data.officialSign.designs;
+    const official = target.vienna_images ?? [];
+    const same = tDesigns.findIndex((x) => sameLook(x, d));
+    into = same >= 0 ? same : 'new';
+    const card = (value, children) => h('button.loc-card', {
+      type: 'button', dataset: { into: String(value) },
+      class: String(value) === String(into) ? 'current' : '',
+      onclick: (e) => {
+        into = value;
+        targetBox.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+      },
+    }, children);
+    targetBox.replaceChildren(
+      h('p', {}, h('a', { href: signHref(r) }, h('code.ref', {}, r)), ' — ', displayName(target.data.name)),
+      h('h4', {}, t('Where its national signs go')),
+      h('div.loc-grid', {},
+        card('new', [h('span.loc-label', {}, t('As a new design')), h('span.loc-props', {}, lookText(d))]),
+        tDesigns.map((x, k) => {
+          const img = official.find((im) => im.designs.includes(k))?.url ?? imageOf(x.jurisdictions, target.images);
+          return card(k, [img ? h('img', { src: img, alt: '' }) : null,
+            h('span.loc-label', {}, t('Into design {n}', { n: k + 1 })),
+            h('span.loc-props', {}, lookText(x)),
+            h('span.loc-count', {}, t('{n} countries', { n: Object.keys(x.jurisdictions ?? {}).length }))]);
+        })));
+  };
+  search.addEventListener('change', showTarget);
+
+  // a new sign outside the Convention
+  const letter = sign.data.category.split('-').at(-1);
+  const category = h('select', {}, Object.entries(voc.categoryNames ?? {}).map(([k, name]) => h('option', { value: k }, `${k} — ${t(name)}`)));
+  if (letter in (voc.categoryNames ?? {})) category.value = letter;
+  const name = h('input', { type: 'text', maxlength: 300, value: sign.data.name?.en ?? '', placeholder: t('Name (English)') });
+  for (const el of [search, category, name]) el.addEventListener('focus', () => { (el === search ? toSign : toNew).checked = true; });
+
+  const submit = async () => {
+    const body = { version: sign.version, comment: comment.value };
+    let where;
+    if (toNew.checked) {
+      Object.assign(body, { to: { category: category.value }, name: name.value });
+      where = t('a new sign of category {c}', { c: category.value });
+    } else {
+      if (!target) { toast(t('Choose the sign to move the design to.'), 'error'); return; }
+      Object.assign(body, { to: target.data.reference, to_version: target.version, into });
+      where = target.data.reference;
+    }
+    const ask = t('Move design {n} and its {k} national sign(s) to {where}?', { n: i + 1, k: units, where })
+      + (emptied ? ` ${t('{ref} will then be empty and deleted (it can be restored from its history).', { ref })}` : '');
+    if (!(await confirmDialog(ask))) return;
+    try {
+      const r = await post(`${signPath(ref)}/designs/${i}/move`, body);
+      toast(t('Design moved.'));
+      close();
+      navigate(`${signHref(r.reference)}?tab=${r.loc}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Move design {n} to another sign', { n: i + 1 }),
+    h('p', {}, lookText(d), ' · ', t('{n} national sign(s)', { n: units })),
+    h('p.muted', {}, t('Every national sign of the design goes with it: codes, texts, panels and parameters. A country already in the design it joins keeps one national sign with everything of both.')),
+    h('div.stack', {},
+      h('label.row', {}, toSign, ' ', t('To an existing sign')),
+      h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: () => { toSign.checked = true; showTarget(); } }, t('Show'))),
+      targetBox,
+      h('label.row', {}, toNew, ' ', t('To a new sign outside the Convention')),
+      h('div.row', {}, category, name)),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Move the design'))));
+}
+
 // --- Delete a design ------------------------------------------------------------------------------
 
 /** Remove design i of a sign: its national signs move to another design / related sign, or go with it. */

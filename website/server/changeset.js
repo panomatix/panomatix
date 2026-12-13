@@ -36,23 +36,55 @@ export function place(d, key, data) {
     d.jurisdictions[key] = data;
     return 'added';
   }
-  const into = d.jurisdictions[existingKey];
+  mergeNational(d.jurisdictions[existingKey], data);
+  return 'merged with the existing national sign';
+}
+
+/** Two different texts: both kept ("Stop / Halt"); the same or one missing: one. */
+const both = (a, b) => (a && b && a !== b && !a.split(' / ').includes(b) ? `${a} / ${b}` : a ?? b ?? null);
+
+/** Merge the national sign `data` into `into` (same country) without losing anything: every code, text,
+ *  description, additional panel, parameter value, OSM tag and source of both stays. */
+export function mergeNational(into, data) {
   for (const [lang, l] of Object.entries(data.languages ?? {})) {
     const target = into.languages[lang];
     if (!target) into.languages[lang] = l;
     else {
       target.codes = [...new Set([...target.codes, ...l.codes])];
-      target.text ??= l.text;
-      target.description ??= l.description;
+      target.text = both(target.text, l.text);
+      target.description = both(target.description, l.description);
     }
   }
-  into.osm.traffic_sign = [...new Set([...(into.osm?.traffic_sign ?? []), ...(data.osm?.traffic_sign ?? [])])];
+  into.osm ??= { traffic_sign: [] };
+  into.osm.traffic_sign = [...new Set([...(into.osm.traffic_sign ?? []), ...(data.osm?.traffic_sign ?? [])])];
   const files = new Set((into.sources ?? []).map((s) => s.file));
   into.sources = [...(into.sources ?? []), ...(data.sources ?? []).filter((s) => !files.has(s.file))];
-  if (!into.parameters && data.parameters) into.parameters = data.parameters;
+  // parameters: the same name gets the values of both; a name only one of them has is added
+  for (const [key, p] of Object.entries(data.parameters ?? {})) {
+    into.parameters ??= {};
+    const mine = into.parameters[key];
+    if (!mine) into.parameters[key] = p;
+    else {
+      mine.values = [...new Set([...(mine.values ?? []), ...(p.values ?? [])])];
+      mine.unit ??= p.unit ?? null;
+      mine.description = both(mine.description, p.description);
+    }
+  }
+  // additional panels: per position and slot, the admissible panels of both
+  into.additional ??= { top: [], bottom: [] };
+  for (const [pos, slots] of Object.entries(data.additional ?? {})) {
+    into.additional[pos] ??= [];
+    for (const slot of slots ?? []) {
+      const same = into.additional[pos].find((s) => s.index === slot.index);
+      if (same) same.reference = [...new Set([...same.reference, ...slot.reference])];
+      else into.additional[pos].push(structuredClone(slot));
+    }
+    into.additional[pos].sort((a, b) => a.index - b.index);
+  }
   into.description = { ...(data.description ?? {}), ...(into.description ?? {}) };
-  if (!Object.keys(into.description).length) delete into.description;
-  return 'merged with the existing national sign';
+  for (const [lang, text] of Object.entries(data.description ?? {})) into.description[lang] = both(into.description[lang], text);
+  if (!Object.values(into.description).some(Boolean)) delete into.description;
+  if (data.leftHandTrafficVariant) into.leftHandTrafficVariant = true;
 }
 
 /** A new design of an OTHER sign for a national sign that matches none of its designs: the labels of the
