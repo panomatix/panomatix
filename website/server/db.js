@@ -103,7 +103,8 @@ CREATE TABLE IF NOT EXISTS backups (
   revisions        INTEGER NOT NULL DEFAULT 0,
   images           INTEGER NOT NULL DEFAULT 0,
   users            INTEGER NOT NULL DEFAULT 0,
-  last_renumber_id INTEGER NOT NULL DEFAULT 0
+  last_renumber_id INTEGER NOT NULL DEFAULT 0,
+  last_choice_id   INTEGER NOT NULL DEFAULT 0
 );
 
 -- Pictures fetched from Wikimedia Commons for national signs that had none (see fetch-images.js).
@@ -129,6 +130,17 @@ CREATE TABLE IF NOT EXISTS renumberings (
   moved             INTEGER NOT NULL DEFAULT 0,
   user_id           INTEGER REFERENCES users(id),
   created_at        INTEGER NOT NULL
+);
+
+-- Choices about the pictures of a national code (see images.js): hide one, show it again, or make one the
+-- main picture. Replayed in order; the last choice about a picture wins.
+CREATE TABLE IF NOT EXISTS image_choices (
+  id         INTEGER PRIMARY KEY,
+  code       TEXT NOT NULL,
+  path       TEXT NOT NULL,
+  action     TEXT NOT NULL CHECK (action IN ('hide', 'show', 'main')),
+  user_id    INTEGER REFERENCES users(id),
+  created_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS rate_events (
@@ -159,6 +171,7 @@ function migrate(db) {
   }
   const backupCols = new Set(db.prepare('PRAGMA table_info(backups)').all().map((c) => c.name));
   if (!backupCols.has('last_renumber_id')) db.exec('ALTER TABLE backups ADD COLUMN last_renumber_id INTEGER NOT NULL DEFAULT 0');
+  if (!backupCols.has('last_choice_id')) db.exec('ALTER TABLE backups ADD COLUMN last_choice_id INTEGER NOT NULL DEFAULT 0');
   const signCols = new Set(db.prepare('PRAGMA table_info(signs)').all().map((c) => c.name));
   if (!signCols.has('country_count')) {
     db.exec('ALTER TABLE signs ADD COLUMN country_count INTEGER NOT NULL DEFAULT 0');

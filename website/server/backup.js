@@ -16,40 +16,42 @@ const USER_COLS = 'id, email, display_name, role, is_active, created_at, email_v
  *  file is null when nothing changed (the run is still recorded, so the next one starts from here). */
 export function runBackup(db, config) {
   const last = db.prepare('SELECT * FROM backups ORDER BY id DESC LIMIT 1').get()
-    ?? { last_revision_id: 0, last_image_id: 0, last_user_id: 0, last_renumber_id: 0 };
+    ?? { last_revision_id: 0, last_image_id: 0, last_user_id: 0, last_renumber_id: 0, last_choice_id: 0 };
   const top = {
     revision: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM revisions').get().n,
     image: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM images').get().n,
     user: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM users').get().n,
     renumber: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM renumberings').get().n,
+    choice: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM image_choices').get().n,
   };
   // Imports come from full_database.json, which git already keeps.
   const revisions = db.prepare(
     "SELECT * FROM revisions WHERE id > ? AND id <= ? AND action <> 'import' ORDER BY id",
   ).all(last.last_revision_id, top.revision).map((r) => ({ ...r, data: r.data == null ? null : JSON.parse(r.data) }));
   const renumberings = db.prepare('SELECT * FROM renumberings WHERE id > ? AND id <= ? ORDER BY id').all(last.last_renumber_id ?? 0, top.renumber);
+  const imageChoices = db.prepare('SELECT * FROM image_choices WHERE id > ? AND id <= ? ORDER BY id').all(last.last_choice_id ?? 0, top.choice);
   const images = [];
   for (const im of db.prepare('SELECT * FROM images WHERE id > ? AND id <= ? ORDER BY id').all(last.last_image_id, top.image)) {
     const file = path.join(config.imagesDir, im.path);
     if (fs.existsSync(file)) images.push({ ...im, data: fs.readFileSync(file).toString('base64') });
   }
-  const authorIds = new Set([...revisions.map((r) => r.user_id), ...images.map((i) => i.uploaded_by)].filter((x) => x != null));
+  const authorIds = new Set([...revisions.map((r) => r.user_id), ...images.map((i) => i.uploaded_by), ...imageChoices.map((c) => c.user_id)].filter((x) => x != null));
   const users = db.prepare(`SELECT ${USER_COLS} FROM users WHERE password_hash <> '' AND (id > ? AND id <= ? OR id IN (SELECT value FROM json_each(?)))`)
     .all(last.last_user_id, top.user, JSON.stringify([...authorIds]));
 
   const ts = now();
   let file = null;
-  if (revisions.length || images.length || users.length || renumberings.length) {
+  if (revisions.length || images.length || users.length || renumberings.length || imageChoices.length) {
     fs.mkdirSync(config.backupDir, { recursive: true });
     const stamp = new Date(ts * 1000).toISOString().replace(/[:]/g, '-').replace(/\.\d+Z$/, 'Z');
     // The revision number keeps two backups of the same second apart and in order.
     file = path.join(config.backupDir, `panomatix-changes-${stamp}-r${String(top.revision).padStart(10, '0')}.json.gz`);
-    const payload = { format: FORMAT, version: 1, created_at: ts, since: last.created_at ?? null, revisions, renumberings, images, users };
+    const payload = { format: FORMAT, version: 1, created_at: ts, since: last.created_at ?? null, revisions, renumberings, images, imageChoices, users };
     fs.writeFileSync(`${file}.tmp`, zlib.gzipSync(JSON.stringify(payload), { level: 9 }));
     fs.renameSync(`${file}.tmp`, file);
   }
-  db.prepare('INSERT INTO backups (file, created_at, last_revision_id, last_image_id, last_user_id, last_renumber_id, revisions, images, users) VALUES (?,?,?,?,?,?,?,?,?)')
-    .run(file && path.basename(file), ts, top.revision, top.image, top.user, top.renumber, revisions.length, images.length, users.length);
+  db.prepare('INSERT INTO backups (file, created_at, last_revision_id, last_image_id, last_user_id, last_renumber_id, last_choice_id, revisions, images, users) VALUES (?,?,?,?,?,?,?,?,?,?)')
+    .run(file && path.basename(file), ts, top.revision, top.image, top.user, top.renumber, top.choice, revisions.length, images.length, users.length);
   return { file, revisions: revisions.length, images: images.length, users: users.length };
 }
 
@@ -111,6 +113,12 @@ export function restoreBackups(db, config, files) {
         const added = db.prepare('INSERT OR IGNORE INTO images (path, country_code, code, sha256, uploaded_by, created_at) VALUES (?,?,?,?,?,?)')
           .run(im.path, im.country_code, im.code, im.sha256, author(im.uploaded_by), im.created_at);
         totals.images += added.changes;
+      }
+      // choices about the pictures (hidden, main), in their order; one already present is not added twice
+      const known = db.prepare('SELECT 1 FROM image_choices WHERE code=? AND path=? AND action=? AND created_at=?');
+      for (const c of payload.imageChoices ?? []) {
+        if (known.get(c.code, c.path, c.action, c.created_at)) continue;
+        db.prepare('INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,?,?,?)').run(c.code, c.path, c.action, author(c.user_id), c.created_at);
       }
     });
     console.log(`Restored ${path.basename(file)}`);

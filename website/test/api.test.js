@@ -8,6 +8,7 @@ import { after, before, describe, test } from 'node:test';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
 import { addRevision, now, openDatabase, storeSign, transaction } from '../server/db.js';
+import { ImageIndex } from '../server/images.js';
 import { hashPassword } from '../server/security.js';
 import { restoreBackups, runBackup } from '../server/backup.js';
 import { fetchMissingImages, missingImages } from '../server/fetch-images.js';
@@ -399,6 +400,38 @@ describe('images and static files', () => {
     assert.equal(body.match(/<image /g).length, 2);
     assert.match(body, /data:image\/svg\+xml;base64,/);
     assert.equal((await new Client().req('GET', `/api/v1/images?code=${encodeURIComponent('be:B1+NOPE')}`)).data.images.length, 0);
+  });
+  test('pictures of a code: the last upload comes first, one can be hidden, shown again or made main', async () => {
+    const c = new Client();
+    assert.equal((await c.req('POST', '/api/v1/auth/login', { email: 'erin@example.org', password: 'erin long password' })).status, 200);
+    const code = encodeURIComponent('be:B1');
+    let all = (await c.req('GET', `/api/v1/images?code=${code}&all=1`)).data.all;
+    assert.ok(all.length >= 3);
+    assert.match(all[0].path, /BE-B1_upload\d+\.svg$/); // the SVG uploaded last replaced the picture shown
+    const original = 'be_belgium/b_priority_signs/vienna/BE-B1.svg';
+    assert.equal((await new Client().req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'main' })).status, 401);
+    assert.equal((await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: 'be_belgium/elsewhere.svg', action: 'main' })).status, 404);
+    assert.equal((await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'erase' })).status, 400);
+    let r = await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'main' });
+    assert.equal(r.data.all[0].path, original);
+    r = await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'hide' });
+    assert.ok(!r.data.images.some((u) => u.endsWith('/BE-B1.svg')));
+    assert.ok(r.data.all.find((x) => x.path === original).hidden);
+    assert.ok(!(await new Client().req('GET', `/api/v1/images?code=${code}`)).data.images.some((u) => u.endsWith('/BE-B1.svg')));
+    r = await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'show' });
+    assert.ok(r.data.images.some((u) => u.endsWith('/BE-B1.svg')));
+    all = r.data.all;
+    assert.ok(all.every((x) => !x.hidden));
+  });
+  test('a picture named exactly after the code wins over a code that only differs by its dots', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmx-img-'));
+    fs.mkdirSync(path.join(dir, 'ru_russia', 'a'), { recursive: true });
+    for (const f of ['RU-1.31.svg', 'RU-1.3.1.svg']) fs.writeFileSync(path.join(dir, 'ru_russia', 'a', f), '<svg/>');
+    const idx = new ImageIndex(dir, new Set(['ru']));
+    assert.deepEqual(idx.lookup('ru:1.31'), ['ru_russia/a/RU-1.31.svg']);
+    assert.deepEqual(idx.lookup('ru:1.3.1'), ['ru_russia/a/RU-1.3.1.svg']);
+    assert.deepEqual(idx.lookup('ru:1-31'), ['ru_russia/a/RU-1.3.1.svg', 'ru_russia/a/RU-1.31.svg']); // no exact name: the loose match
+    fs.rmSync(dir, { recursive: true, force: true });
   });
   test('official Vienna models: listed on the sign, used as thumbnail, served sandboxed', async () => {
     const s = (await sign(new Client(), 'VIENNA:B-01.1')).data;

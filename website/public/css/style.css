@@ -747,6 +747,29 @@ button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }
 button.mc-row { cursor: pointer; }
 button.mc-row:hover, button.mc-row:focus-visible { background: var(--un-blue-soft); }
 .mc-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mc-cc { color: var(--muted); font-size: .78rem; }
+.mc-cc { color: var(--muted); font-size: .78rem; white-space: nowrap; flex: none; }
 button.mc-row .icon, button.mc-row svg { opacity: 0; color: var(--accent-ink); }
 button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
+/* Wikidata and "Delete the design" on one aligned row, apart */
+.design-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 6px; }
+.design-actions .wd { margin-top: 0; }
+.design-actions .btn.small { line-height: 1.4; }
+.wd .btn.small { line-height: 1.4; }
+
+/* National sign editor: every picture of each code, to choose the main one or hide a wrong one */
+.image-manager { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.image-manager h5 { margin: 0 0 4px; }
+.image-manager > p { margin: 0 0 10px; }
+.im-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.im-row:last-child { border-bottom: 0; }
+.im-code { flex: none; min-width: 90px; padding-top: 4px; font-size: .85rem; }
+.im-strip { display: flex; flex-wrap: wrap; gap: 10px; }
+.im-item { margin: 0; width: 132px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; }
+.im-item a { display: grid; place-items: center; height: 96px; padding: 8px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+.im-item img { max-width: 100%; max-height: 80px; object-fit: contain; }
+.im-item.hidden img { opacity: .3; filter: grayscale(1); }
+.im-item figcaption { display: flex; flex-direction: column; gap: 6px; padding: 6px; font-size: .78rem; }
+.im-badge { align-self: flex-start; padding: 1px 6px; background: var(--un-blue); color: #fff; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.im-badge.off { background: var(--muted); }
+.im-actions { display: flex; flex-direction: column; gap: 4px; }
+.im-actions .btn.small { width: 100%; justify-content: center; font-size: .78rem; padding: 2px 6px; }

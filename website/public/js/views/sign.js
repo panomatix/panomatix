@@ -288,12 +288,13 @@ function designPanel(ctx, d, i) {
         h('p.small.muted', {},
           t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—',
           d.mirrored ? ` · ${t('mirrored')}` : ''),
-        wikidataOf(ctx, 'd', i),
-        // designs drawn by the Convention: moderators only
-        ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator')) ? h('button.btn.small.danger', {
-          type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
-          onclick: () => openDeleteDesignDialog(ctx.sign, i),
-        }, icon('trash'), t('Delete the design')) : null,
+        h('div.design-actions', {},
+          wikidataOf(ctx, 'd', i),
+          // designs drawn by the Convention: moderators only
+          ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator')) ? h('button.btn.small.danger', {
+            type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
+            onclick: () => openDeleteDesignDialog(ctx.sign, i),
+          }, icon('trash'), t('Delete the design')) : null),
         d.notes?.length ? h('ul.notes', {}, d.notes.map((n) => h('li', {}, n))) : null)),
     tilesGrid(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), d.jurisdictions, d),
   ];

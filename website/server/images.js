@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { iterCodes, now } from './db.js';
-import { readMultipart, send, serveFile } from './http.js';
+import { readJson, readMultipart, send, serveFile } from './http.js';
 import { compressUpload, stackSvg } from './imaging.js';
 import { ApiError, rateLimit, requireUser } from './security.js';
 
@@ -22,6 +22,8 @@ const STACK_DIR = '@stack';
 const MEDIA_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
 
 export const norm = (code) => code.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** A code as an uploaded file names it (see storeImage), lower-cased: keeps the dots, so 1.31 and 1.3.1 stay apart. */
+export const strictKey = (code) => code.toLowerCase().replace(/[^a-z0-9.()+-]+/g, '_').replace(/^[._]+|[._]+$/g, '');
 export const slug = (s) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 /** In-memory map (country code, normalised national code) -> image paths (relative to imagesDir).
@@ -46,7 +48,9 @@ export class ImageIndex {
     const parts = this.split(path.basename(rel, path.extname(rel)));
     if (!parts) return;
     const [cc, code] = parts;
-    const push = (map, key) => (map.get(key) ?? map.set(key, []).get(key)).push(rel);
+    const push = (map, key) => { const list = map.get(key) ?? map.set(key, []).get(key); if (!list.includes(rel)) list.push(rel); };
+    // the file name itself, then without the suffix a second upload gets (B14_upload2) or a version (_v2)
+    for (const stem of new Set([code, code.replace(/_upload\d+$/, ''), code.replace(/_v\d+$/, '')])) push(this.strict, `${cc}|${strictKey(stem)}`);
     push(this.exact, `${cc}|${norm(code)}`);
     for (const loose of new Set([code.replace(/_v\d+$/, ''), code.split('_')[0]])) {
       if (norm(loose) !== norm(code)) push(this.loose, `${cc}|${norm(loose)}`);
@@ -72,8 +76,10 @@ export class ImageIndex {
   }
 
   build() {
+    this.strict = new Map();
     this.exact = new Map();
     this.loose = new Map();
+    this.choices ??= new Map(); // code -> {hidden: Set of paths, main: path | null}
     this.countryDirs = new Map();
     this.byFile = new Map();
     this.aliases = new Map();
@@ -88,13 +94,32 @@ export class ImageIndex {
     walk(this.root);
   }
 
-  /** national code such as "fr:B14" or "ca-nb:3106" */
+  /** Every picture found for a national code ("fr:B14", "ca-nb:3106"), hidden ones included, the main one first. */
+  lookupAll(nationalCode) {
+    let found = this.lookupByName(nationalCode);
+    if (!found.length) found = [...(this.aliases.get(nationalCode) ?? [])];
+    if (!found.length && this.stackParts(nationalCode)) found = [`${STACK_DIR}/${nationalCode}.svg`];
+    const c = this.choices.get(nationalCode);
+    if (c?.main && found.includes(c.main)) found = [c.main, ...found.filter((p) => p !== c.main)];
+    return found.map((p) => ({ path: p, hidden: Boolean(c?.hidden.has(p)) }));
+  }
+
+  /** The pictures shown for a national code: hidden ones left out, the main one first. */
   lookup(nationalCode) {
-    const byName = this.lookupByName(nationalCode);
-    if (byName.length) return byName;
-    const alias = this.aliases.get(nationalCode);
-    if (alias) return [...alias];
-    return this.stackParts(nationalCode) ? [`${STACK_DIR}/${nationalCode}.svg`] : [];
+    return this.lookupAll(nationalCode).filter((x) => !x.hidden).map((x) => x.path);
+  }
+
+  /** Apply one choice (a row of image_choices): hide, show or make main a picture of a code. */
+  choose({ code, path: rel, action }) {
+    const c = this.choices.get(code) ?? this.choices.set(code, { hidden: new Set(), main: null }).get(code);
+    if (action === 'hide') { c.hidden.add(rel); if (c.main === rel) c.main = null; }
+    else if (action === 'show') c.hidden.delete(rel);
+    else if (action === 'main') { c.main = rel; c.hidden.delete(rel); }
+  }
+
+  loadChoices(db) {
+    this.choices = new Map();
+    for (const row of db.prepare('SELECT code, path, action FROM image_choices ORDER BY id').iterate()) this.choose(row);
   }
 
   /** A sign and its panel written as one code ("ca-on:Wa-30+Wa-30t") with no combined picture, but a
@@ -112,6 +137,12 @@ export class ImageIndex {
     const cc = nationalCode.slice(0, i);
     const key = norm(nationalCode.slice(i + 1));
     const ccs = [...new Set([cc, cc.split('-')[0]])];
+    // the file named exactly after the code first: 1.31 must not get the picture of 1.3.1
+    const strict = strictKey(nationalCode.slice(i + 1));
+    for (const c of ccs) {
+      const hit = this.strict.get(`${c}|${strict}`);
+      if (hit) return [...hit];
+    }
     for (const map of [this.exact, this.loose]) {
       for (const c of ccs) {
         const hit = map.get(`${c}|${key}`);
@@ -227,10 +258,29 @@ export function registerImageRoutes(router) {
     if (!ok) throw new ApiError(404, 'not_found', 'Not found.');
   });
 
+  // ?all=1 also lists the hidden pictures, each as {path, url, hidden}
   router.add('GET', '/api/v1/images', (ctx) => {
     const code = ctx.query.get('code') ?? '';
     if (!CODE_RE.test(code)) throw new ApiError(400, 'invalid_code', 'Give a national code such as fr:B14.');
-    send(ctx, 200, { code, images: ctx.images.lookup(code).map(mediaUrl) });
+    const out = { code, images: ctx.images.lookup(code).map(mediaUrl) };
+    if (ctx.query.get('all')) out.all = ctx.images.lookupAll(code).map((x) => ({ ...x, url: mediaUrl(x.path) }));
+    send(ctx, 200, out);
+  });
+
+  // {code, path, action: hide | show | main}: which pictures of a code are shown, and which comes first
+  router.add('POST', '/api/v1/images/choice', async (ctx) => {
+    const user = requireUser(ctx);
+    rateLimit(ctx.db, `image-choice:${user.id}`, 600, 3600);
+    const body = await readJson(ctx);
+    const code = String(body?.code ?? '');
+    if (!CODE_RE.test(code)) throw new ApiError(400, 'invalid_code', 'Give a national code such as fr:B14.');
+    if (!['hide', 'show', 'main'].includes(body?.action)) throw new ApiError(400, 'invalid_action', 'The action is hide, show or main.');
+    const rel = String(body?.path ?? '');
+    if (!ctx.images.lookupAll(code).some((x) => x.path === rel)) throw new ApiError(404, 'unknown_image', 'This picture is not one of the code.');
+    const row = { code, path: rel, action: body.action };
+    ctx.db.prepare('INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,?,?,?)').run(code, rel, row.action, user.id, now());
+    ctx.images.choose(row);
+    send(ctx, 200, { code, images: ctx.images.lookup(code).map(mediaUrl), all: ctx.images.lookupAll(code).map((x) => ({ ...x, url: mediaUrl(x.path) })) });
   });
 
   // multipart/form-data: file + code (e.g. fr:B14). The image is filed next to the sign that owns the code.
@@ -249,6 +299,9 @@ export function registerImageRoutes(router) {
     ).get(code);
     if (!row) throw new ApiError(404, 'unknown_code', 'No sign in the database uses this national code. Add the code to a sign first.');
     const { rel, data } = await storeImage(ctx, { code, raw: file.data, sign: row, userId: user.id });
+    // a new picture replaces the one shown: it becomes the main picture of the code
+    ctx.db.prepare('INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,?,?,?)').run(code, rel, 'main', user.id, now());
+    ctx.images.choose({ code, path: rel, action: 'main' });
     send(ctx, 201, { path: rel, url: mediaUrl(rel), reference: row.reference, bytes: data.length, original_bytes: file.data.length });
   });
 }

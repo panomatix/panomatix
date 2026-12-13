@@ -515,6 +515,41 @@ export function matchCode(name, codes) {
   return ends.length && (ends.length === 1 || ends[0][1].length > ends[1][1].length) ? ends[0][0] : null;
 }
 
+/** Every picture of each saved code, hidden ones too: choose the main one, hide a wrong one, show it again.
+ *  `images` (code -> urls shown) is kept up to date for the rest of the editor. */
+function imageManager(codes, images, redraw) {
+  if (!codes.length) return null;
+  const box = h('div.image-manager', {},
+    h('h5', {}, t('Manage the images')),
+    h('p.small.muted', {}, t('The first visible image is the one shown everywhere. Hide a wrong image: it stays on the server and can be shown again.')));
+  const row = (code) => {
+    const strip = h('div.im-strip', {}, h('span.small.muted', {}, t('Loading…')));
+    const draw = (all) => {
+      if (!all.length) return strip.replaceChildren(h('span.small.muted', {}, t('No image yet: drop one above.')));
+      const firstShown = all.find((x) => !x.hidden);
+      strip.replaceChildren(...all.map((x) => {
+        const main = x === firstShown;
+        const act = (action) => post('/api/v1/images/choice', { code, path: x.path, action })
+          .then((r) => { images[code] = r.images; draw(r.all); if (action !== 'show') redraw(); })
+          .catch((err) => toast(err.message, 'error'));
+        return h(x.hidden ? 'figure.im-item.hidden' : 'figure.im-item', {},
+          h('a', { href: x.url, target: '_blank', rel: 'noopener', title: x.path.split('/').pop() }, h('img', { src: x.url, alt: code, loading: 'lazy' })),
+          h('figcaption', {},
+            main ? h('span.im-badge', {}, t('Main image')) : x.hidden ? h('span.im-badge.off', {}, t('Hidden')) : null,
+            h('span.im-actions', {},
+              !main ? h('button.btn.small', { type: 'button', title: t('Show this image first'), onclick: () => act('main') }, icon('check'), t('Make main')) : null,
+              x.hidden
+                ? h('button.btn.small', { type: 'button', onclick: () => act('show') }, t('Show'))
+                : h('button.btn.small.danger', { type: 'button', title: t('Hide this image for this code'), onclick: () => act('hide') }, icon('trash'), t('Hide')))));
+      }));
+    };
+    get(`/api/v1/images?code=${encodeURIComponent(code)}&all=1`).then((r) => draw(r.all ?? [])).catch((err) => strip.replaceChildren(h('span.error.small', {}, err.message)));
+    return h('div.im-row', {}, codes.length > 1 ? h('code.im-code', {}, code) : null, strip);
+  };
+  box.append(...codes.map(row));
+  return box;
+}
+
 export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryCode } = {}) {
   const [view, voc] = await Promise.all([get(unitPath(reference, loc, jurKey)), vocab()]);
   void voc;
@@ -682,7 +717,7 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
             renderItem: (s, i, p) => h('div.grid2', {}, field('File', text(s, 'file', { path: p })), field('URL', text(s, 'url', { path: p, nullable: true }))),
           })
           : h('button.btn.small', { type: 'button', onclick: () => { d.sources = []; r3(); } }, `+ ${t('Add a source')}`)))));
-    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), gallery, more];
+    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), gallery, imageManager(allCodes.filter((c) => savedCodes.has(c)), images, redraw), more];
   }, 'section', { class: 'variant' });
 
   const signImg = () => images[mainCode(state.data)]?.[0] ?? here?.image ?? null;
