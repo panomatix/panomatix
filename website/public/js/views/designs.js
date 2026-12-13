@@ -4,7 +4,7 @@
 //   "Merge into a Convention sign" (OTHER signs, moderators): each national sign goes to a design of the
 //   chosen sign, or to a new unofficial design with the look it has now, or stays.
 import { del, get, patch, post, signPath } from '../api.js';
-import { confirmDialog, debounce, flag, h, signHref, toast } from '../dom.js';
+import { confirmDialog, flag, h, signHref, toast } from '../dom.js';
 import { navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { displayName } from './list.js';
@@ -68,6 +68,42 @@ export async function openAddDesignDialog(sign, voc) {
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Add the design'))));
 }
 
+// --- Sign search ---------------------------------------------------------------------------------
+
+/** A sign search that runs only when asked (the button, or Enter in the field) and shows the signs found
+ *  with their picture; a click on one picks it. */
+function signPicker({ value = '', exclude = null, onPick }) {
+  const input = h('input', { type: 'search', value, placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
+  const results = h('div.sign-results');
+  const note = (text) => results.replaceChildren(h('p.muted.small', {}, text));
+  const run = async () => {
+    const q = input.value.trim();
+    if (q.length < 2) { note(t('Type at least 2 characters.')); return; }
+    note(t('Searching…'));
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=24`);
+      const items = r.items.filter((it) => it.reference !== exclude);
+      if (!items.length) { note(t('No sign found.')); return; }
+      results.replaceChildren(
+        ...items.map((it) => h('button.sign-result', {
+          type: 'button', dataset: { ref: it.reference }, title: displayName(it.name),
+          onclick: (e) => {
+            input.value = it.reference;
+            results.querySelectorAll('.sign-result').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+            onPick(it.reference);
+          },
+        },
+        it.thumbnail?.url ? h('img', { src: it.thumbnail.url, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+        h('code.ref', {}, it.reference),
+        h('span.sr-name', {}, displayName(it.name)),
+        h('span.small.muted', {}, t('{n} countries', { n: it.countries ?? 0 })))),
+        r.total > r.items.length ? h('p.muted.small.sr-more', {}, t('{n} signs found: the first {m} are shown, refine the search.', { n: r.total, m: r.items.length })) : null);
+    } catch (err) { results.replaceChildren(h('p.error', {}, err.message)); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+  return { input, el: h('div.sign-picker', {}, h('div.row', {}, input, h('button.btn', { type: 'button', onclick: run }, t('Search'))), results) };
+}
+
 // --- Merge an OTHER sign ------------------------------------------------------------------------
 
 /** Every place of a sign holding national signs: its designs, then its related signs. */
@@ -83,17 +119,8 @@ export async function openMergeDialog(sign, { imageOf }) {
   const letter = sign.data.category.split('-').at(-1);
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const body = h('div.merge-body');
-  const search = h('input', { type: 'search', list: 'pmx-merge-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off', value: /^[A-H]$/.test(letter) ? `VIENNA:${letter}-` : '' });
-  const dl = h('datalist', { id: 'pmx-merge-signs' });
-  const suggest = async () => {
-    const q = search.value.trim();
-    if (q.length < 2) return;
-    try {
-      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
-      dl.replaceChildren(...r.items.filter((it) => it.reference !== ref).map((it) => h('option', { value: it.reference }, displayName(it.name))));
-    } catch { /* best effort */ }
-  };
-  search.addEventListener('input', debounce(suggest, 250));
+  const picker = signPicker({ value: /^[A-H]$/.test(letter) ? `VIENNA:${letter}-` : '', exclude: ref, onPick: () => show() });
+  const search = picker.input;
 
   const show = async () => {
     const into = search.value.trim();
@@ -161,12 +188,10 @@ export async function openMergeDialog(sign, { imageOf }) {
       ...groups,
       h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
   };
-  search.addEventListener('change', show);
   const { close } = modal('dialog.wide', t('Merge {ref} into another sign', { ref }),
     h('p.muted', {}, t('Choose the sign it is, then the design each country’s national sign belongs to. Codes, texts and panels move with them.')),
-    h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: show }, t('Show'))),
+    picker.el,
     body);
-  if (search.value) suggest();
 }
 
 // --- Edit a design --------------------------------------------------------------------------------
@@ -243,16 +268,8 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
     if (same >= 0) { chosen = same; cards.querySelector(`[data-design="${same}"]`)?.classList.add('current'); }
   };
   // the sign: this one by default, or any other
-  const search = h('input', { type: 'search', list: 'pmx-merge-design-signs', value: ref, placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
-  const dl = h('datalist', { id: 'pmx-merge-design-signs' });
-  search.addEventListener('input', debounce(async () => {
-    const q = search.value.trim();
-    if (q.length < 2) return;
-    try {
-      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
-      dl.replaceChildren(...r.items.map((it) => h('option', { value: it.reference }, displayName(it.name))));
-    } catch { /* best effort */ }
-  }, 250));
+  const picker = signPicker({ value: ref, onPick: () => pick() });
+  const search = picker.input;
   const signLine = h('p.small');
   const pick = async () => {
     const r = search.value.trim();
@@ -266,7 +283,6 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       target.data.reference === ref ? ` (${t('this sign')})` : '');
     showCards();
   };
-  search.addEventListener('change', pick);
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const submit = async () => {
     if (chosen === null) { toast(t('Choose the design to merge into.'), 'error'); return; }
@@ -291,7 +307,7 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with everything of both.', { n: units.length })
       : t('No country uses this design.')),
     h('h4', {}, t('Sign')),
-    h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: pick }, t('Show'))),
+    picker.el,
     signLine,
     h('h4', {}, t('Design')),
     cards,
@@ -317,16 +333,8 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
 
   // an existing sign: search it, then choose the design its national signs join
-  const search = h('input', { type: 'search', list: 'pmx-move-design-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
-  const dl = h('datalist', { id: 'pmx-move-design-signs' });
-  search.addEventListener('input', debounce(async () => {
-    const q = search.value.trim();
-    if (q.length < 2) return;
-    try {
-      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
-      dl.replaceChildren(...r.items.filter((it) => it.reference !== ref).map((it) => h('option', { value: it.reference }, displayName(it.name))));
-    } catch { /* best effort */ }
-  }, 250));
+  const picker = signPicker({ exclude: ref, onPick: () => { toSign.checked = true; showTarget(); } });
+  const search = picker.input;
   const targetBox = h('div');
   let target = null;
   let into = 'new';
@@ -361,7 +369,6 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
             h('span.loc-count', {}, t('{n} countries', { n: Object.keys(x.jurisdictions ?? {}).length }))]);
         })));
   };
-  search.addEventListener('change', showTarget);
 
   // a new sign outside the Convention
   const letter = sign.data.category.split('-').at(-1);
@@ -396,7 +403,7 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
     h('p.muted', {}, t('Every national sign of the design goes with it: codes, texts, panels and parameters. A country already in the design it joins keeps one national sign with everything of both.')),
     h('div.stack', {},
       h('label.row', {}, toSign, ' ', t('To an existing sign')),
-      h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: () => { toSign.checked = true; showTarget(); } }, t('Show'))),
+      picker.el,
       targetBox,
       h('label.row', {}, toNew, ' ', t('To a new sign outside the Convention')),
       h('div.row', {}, category, name)),
