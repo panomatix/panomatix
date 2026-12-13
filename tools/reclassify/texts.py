@@ -65,14 +65,15 @@ def catalogue_pages() -> list[tuple[str, str, str]]:
         title = urllib.parse.unquote(u.path.split("/wiki/", 1)[-1]).replace("_", " ")
         if u.netloc.endswith("wikipedia.org"):
             lang = u.netloc.split(".")[0]
-            m = re.match(r"^([a-z]{2,3}):(.+)$", title)  # interwiki link written on en.wikipedia: "de:Bildtafel…"
-            if m and m.group(1) != "commons":
-                lang, title = m.group(1), m.group(2)
-            elif m:
+            # interwiki link written on en.wikipedia: "de:Bildtafel…", also capitalised ("Sl:Prometni znaki…")
+            m = re.match(r"^([A-Za-z]{2,3}|commons):(.+)$", title, flags=re.I)
+            if m and m.group(1).lower() == "commons":
                 continue  # Commons categories: no captions
+            if m:
+                lang, title = m.group(1).lower(), m.group(2)
             pages.append((f"https://{lang}.wikipedia.org/w/api.php", title, lang))
         elif u.netloc == "wiki.openstreetmap.org":
-            m = re.match(r"^([A-Z]{2}):(.+)$", title)
+            m = re.match(r"^([A-Za-z]{2}):(.+)$", title)  # "DE:Verkehrszeichen…", also "Sl:Prometni znaki…"
             lang = m.group(1).lower() if m else "en"
             pages.append(("https://wiki.openstreetmap.org/w/api.php", title, lang))
     return sorted(set(pages))
@@ -153,8 +154,18 @@ def commons_descriptions(files: list[str]) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     files = sorted(set(files))
     print(f"Reading the Commons descriptions of {len(files)} files …")
-    for i in range(0, len(files), 50):
-        batch = files[i:i + 50]
+    # at most 50 titles a request, and a URL short enough for the servers (long file names: fewer at a time)
+    batches, batch, size = [], [], 0
+    for f in files:
+        cost = len(urllib.parse.quote(f"File:{f}|"))
+        if batch and (len(batch) == 50 or size + cost > 6000):
+            batches.append(batch)
+            batch, size = [], 0
+        batch.append(f)
+        size += cost
+    if batch:
+        batches.append(batch)
+    for i, batch in enumerate(batches):
         data = api_json("https://commons.wikimedia.org/w/api.php", {
             "action": "query", "prop": "imageinfo", "iiprop": "extmetadata", "iiextmetadatamultilang": 1,
             "iiextmetadatafilter": "ImageDescription", "titles": "|".join(f"File:{f}" for f in batch)})
@@ -168,8 +179,8 @@ def commons_descriptions(files: list[str]) -> dict[str, dict[str, str]]:
                 texts = {k: v for k, v in texts.items() if 2 < len(v) < 600}
                 if texts:
                     out[file_key(page["title"].split(":", 1)[1])] = texts
-        if i and i % 2000 == 0:
-            print(f"  {i}/{len(files)}")
+        if i and i % 40 == 0:
+            print(f"  {i}/{len(batches)} requests")
     return out
 
 

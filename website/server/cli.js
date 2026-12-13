@@ -143,10 +143,11 @@ try {
     if (!positional[0]) throw new Error('Usage: apply-changeset <changeset.json> [--approved=approved.json] [--dry-run]');
     const changeset = JSON.parse(fs.readFileSync(positional[0], 'utf8'));
     const approvedArg = args.find((a) => a.startsWith('--approved='));
-    const approved = approvedArg ? JSON.parse(fs.readFileSync(approvedArg.slice(11), 'utf8')).approved : null;
+    const review = approvedArg ? JSON.parse(fs.readFileSync(approvedArg.slice(11), 'utf8')) : null;
+    const approved = review?.approved ?? null;
     const dryRun = flags.has('--dry-run');
-    const r = applyChangeset(openDatabase(config.database), changeset, { approved, dryRun, log: (l) => console.log(l) });
-    console.log(`${dryRun ? 'Dry run: would apply' : 'Applied'} ${r.applied} proposals${approved ? ' (ticked in the review page)' : ' (automatic ones only)'}, ${r.skipped.length} skipped, ${r.deleted.length} OTHER signs merged away.`);
+    const r = applyChangeset(openDatabase(config.database), changeset, { approved, overrides: review?.overrides, dryRun, log: (l) => console.log(l) });
+    console.log(`${dryRun ? 'Dry run: would apply' : 'Applied'} ${r.applied} proposals${approved ? ' (ticked in the review page)' : ' (automatic ones only)'}, ${r.skipped.length} skipped, ${r.deleted.length} OTHER signs merged away (${r.redirected} followed a sign merged earlier in the run).`);
   } else {
     console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run]');
     process.exit(cmd ? 1 : 0);

@@ -64,17 +64,33 @@ function newDesignFrom(labels, template) {
     ...(isDesign ? structuredClone(template) : {}),
     jurisdictions: {},
   };
-  for (const k of DESIGN_LABELS) if (labels?.[k] !== undefined) d[k] = labels[k];
+  // an empty label (band: null…) is left out: the schema only accepts its listed values
+  for (const k of DESIGN_LABELS) if (labels?.[k] != null) d[k] = labels[k];
   return d;
 }
 
-export function applyChangeset(db, changeset, { approved = null, dryRun = false, log = () => {} } = {}) {
+/** Index of the design of `entry` with the same shape and colours, if any. */
+function designFor(entry, labels) {
+  const keys = ['shape', 'background_color', 'border_color'];
+  const i = (entry.officialSign?.designs ?? []).findIndex((d) => keys.every((k) => (d[k] ?? null) === (labels?.[k] ?? null)));
+  return i >= 0 ? i : null;
+}
+
+export function applyChangeset(db, changeset, { approved = null, overrides = {}, dryRun = false, log = () => {} } = {}) {
   const ok = approved ? new Set(approved) : new Set(changeset.ops.filter((op) => op.auto).map((op) => op.id));
   const ops = changeset.ops.filter((op) => ok.has(op.id));
   // merges and attaches first, descriptions last (they find each national sign by its code, wherever it went)
   ops.sort((a, b) => (a.type === 'describe') - (b.type === 'describe'));
   const bumps = new Map(); // reference -> revisions written by this run
-  const report = { applied: 0, skipped: [], deleted: [] };
+  const report = { applied: 0, skipped: [], deleted: [], redirected: 0 };
+  // OTHER signs merged away during this run -> where they went. The proposals were made in pairs
+  // (A ~ B, B ~ C): once B has gone into C, "A → B" means "A → C".
+  const mergedInto = new Map();
+  const resolve = (ref) => {
+    const seen = new Set();
+    while (mergedInto.has(ref) && !seen.has(ref)) { seen.add(ref); ref = mergedInto.get(ref); }
+    return ref;
+  };
   const getRow = (ref) => db.prepare('SELECT reference, version, deleted, data FROM signs WHERE reference=?').get(ref);
   const unchanged = (row) => {
     const base = changeset.versions?.[row.reference];
@@ -90,10 +106,20 @@ export function applyChangeset(db, changeset, { approved = null, dryRun = false,
     bumps.set(row.reference, (bumps.get(row.reference) ?? 0) + 1);
   };
 
-  for (const op of ops) {
+  for (const original of ops) {
+    let op = original;
     try {
       transaction(db, () => {
         const ts = now();
+        const override = overrides[op.id];
+        if (override !== undefined) {
+          if (op.type !== 'attach' || typeof override?.into !== 'string' || !override.into.startsWith('VIENNA:')
+              || !Number.isInteger(override.design) || override.design < 0
+              || changeset.versions?.[override.into] == null) {
+            throw new Error('invalid reviewed destination or missing destination version');
+          }
+          op = { ...op, into: override.into, units: op.units.map((unit) => ({ ...unit, design: override.design })) };
+        }
         if (op.type === 'describe') {
           const done = new Map(); // reference -> {row, entry, n}
           for (const item of op.items) {
@@ -122,16 +148,28 @@ export function applyChangeset(db, changeset, { approved = null, dryRun = false,
         }
 
         // merge / attach
+        if (mergedInto.has(op.from)) throw new Error(`already merged into ${resolve(op.from)}`);
+        const target = resolve(op.into);
+        if (target !== op.into) {
+          if (target === op.from) throw new Error(`${op.into} was merged into ${op.from}: nothing to do`);
+          // the designs proposed belonged to the sign that has gone: look them up again in the final one
+          op = { ...op, into: target, units: op.units.map((u) => ({ ...u, design: undefined })) };
+          report.redirected += 1;
+        }
         const from = getRow(op.from);
         const into = getRow(op.into);
         if (!from || !into || from.deleted || into.deleted) throw new Error('a sign is missing or deleted');
         if (!unchanged(from) || !unchanged(into)) throw new Error('edited on the site since the proposals were made');
         const src = JSON.parse(from.data);
         const dst = JSON.parse(into.data);
+        if (override !== undefined && !dst.officialSign?.designs?.[override.design]) {
+          throw new Error('reviewed design no longer exists');
+        }
         const moved = [];
         for (const u of op.units) {
           const found = findUnit(src, u.code);
           if (!found) continue; // already moved by an earlier proposal
+          if (u.design === undefined) u.design = designFor(dst, u.labels);
           let d = Number.isInteger(u.design) ? dst.officialSign.designs[u.design] : null;
           if (!d) {
             if (!op.into.startsWith('OTHER:')) { log(`  ${u.code}: no design of the same shape and colours in ${op.into}: left where it is`); continue; }
@@ -150,7 +188,10 @@ export function applyChangeset(db, changeset, { approved = null, dryRun = false,
         pruneEmptyOtherDesigns(src);
         const empty = op.from.startsWith('OTHER:') && countries(src).size === 0;
         write(from, src, `Reclassification: ${moved.length} national sign(s) moved to ${op.into} (${why})${empty ? '; no country left: merged into ' + op.into : ''}`, ts, { deleted: empty });
-        if (empty) report.deleted.push(op.from);
+        if (empty) {
+          report.deleted.push(op.from);
+          mergedInto.set(op.from, op.into);
+        }
         report.applied += 1;
         log(`${op.id} ${op.from} → ${op.into}: ${moved.join(', ')}${empty ? ` — ${op.from} deleted (merged)` : ''}`);
       });

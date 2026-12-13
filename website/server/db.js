@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS signs (
   position    INTEGER NOT NULL,
   deleted     INTEGER NOT NULL DEFAULT 0,
   sort_key    TEXT NOT NULL,
+  country_count INTEGER NOT NULL DEFAULT 0, -- countries (and regions) using the sign: OTHER signs are listed by it
   search_text TEXT NOT NULL,
   created_at  INTEGER NOT NULL,
   updated_at  INTEGER NOT NULL,
@@ -145,6 +146,14 @@ function migrate(db) {
     // Accounts created before email confirmation existed are trusted as they are.
     db.exec('UPDATE users SET email_verified_at = created_at');
   }
+  const signCols = new Set(db.prepare('PRAGMA table_info(signs)').all().map((c) => c.name));
+  if (!signCols.has('country_count')) {
+    db.exec('ALTER TABLE signs ADD COLUMN country_count INTEGER NOT NULL DEFAULT 0');
+    const set = db.prepare('UPDATE signs SET country_count=? WHERE reference=?');
+    db.exec('BEGIN');
+    for (const { reference, data } of db.prepare('SELECT reference, data FROM signs').all()) set.run(countryCount(JSON.parse(data)), reference);
+    db.exec('COMMIT');
+  }
 }
 
 /** Run fn inside a write transaction. node:sqlite is synchronous, so the whole
@@ -200,6 +209,16 @@ export function searchText(entry) {
   return parts.filter(Boolean).join(' ').toLowerCase();
 }
 
+/** Number of countries (and regions) that use a sign, in its designs and related signs. */
+export function countryCount(entry) {
+  const parts = [...(entry?.officialSign?.designs ?? []), ...(entry?.relatedSigns ?? [])];
+  return new Set(parts.flatMap((p) => Object.values(p.jurisdictions ?? {}).map((j) => j.countryCode))).size;
+}
+
+/** Order of the lists: Convention signs first in their own order, then the signs outside the Convention
+ *  from the one most countries share to the least, ties by number. Use as "ORDER BY ${LIST_ORDER}". */
+export const LIST_ORDER = "substr(s.sort_key, 1, 1), CASE WHEN s.reference LIKE 'OTHER:%' THEN -s.country_count ELSE 0 END, s.sort_key";
+
 export function storeSign(db, entry, { version, userId, ts, deleted = false, insert }) {
   const ref = entry.reference;
   const data = JSON.stringify(entry);
@@ -214,6 +233,7 @@ export function storeSign(db, entry, { version, userId, ts, deleted = false, ins
        WHERE reference=?`,
     ).run(entry.category, data, version, deleted ? 1 : 0, sortKey(ref), searchText(entry), ts, userId ?? null, ref);
   }
+  db.prepare('UPDATE signs SET country_count=? WHERE reference=?').run(countryCount(entry), ref);
   db.prepare('DELETE FROM sign_codes WHERE reference=?').run(ref);
   if (!deleted) {
     const ins = db.prepare('INSERT INTO sign_codes (reference, country_code, jurisdiction, code) VALUES (?,?,?,?)');

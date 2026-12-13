@@ -760,6 +760,44 @@ describe('empty designs of signs outside the Convention', () => {
 });
 
 describe('reclassification changeset', () => {
+  test('applies reviewed Vienna reference and design, rejecting stale or invalid destinations', () => {
+    const isolated = openDatabase(':memory:');
+    try {
+      const target = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+      const source = structuredClone(target);
+      source.reference = 'OTHER:B9300';
+      source.category = 'OTHER-B';
+      source.relatedSigns = [];
+      const [jurKey, jur] = Object.entries(source.officialSign.designs[0].jurisdictions)[0];
+      jur.languages = { fr: { code: 'fr:B9300', codes: ['fr:B9300'], text: null, description: null } };
+      source.officialSign.designs = [{ ...source.officialSign.designs[0], jurisdictions: { [jurKey]: jur } }];
+      target.officialSign.designs = [
+        { ...target.officialSign.designs[0], jurisdictions: {} },
+        { ...structuredClone(target.officialSign.designs[0]), jurisdictions: {} },
+      ];
+      for (const entry of [source, target]) {
+        normalizeEntry(entry);
+        storeSign(isolated, entry, { version: 1, userId: null, ts: now(), insert: true });
+      }
+      const changeset = {
+        versions: { [source.reference]: 1, [target.reference]: 1 },
+        ops: [{ id: 'a1', type: 'attach', auto: false, confidence: 0.9, from: source.reference,
+          into: 'VIENNA:B-99.1', units: [{ code: 'fr:B9300', design: 0 }] }],
+      };
+      const run = (override) => applyChangeset(isolated, changeset, { approved: ['a1'], overrides: { a1: override } });
+      assert.equal(run({ into: target.reference, design: 2 }).skipped.length, 1);
+      isolated.prepare('UPDATE signs SET version=2 WHERE reference=?').run(target.reference);
+      assert.equal(run({ into: target.reference, design: 1 }).skipped.length, 1);
+      isolated.prepare('UPDATE signs SET version=1 WHERE reference=?').run(target.reference);
+      assert.equal(run({ into: target.reference, design: 1 }).applied, 1);
+      const saved = JSON.parse(isolated.prepare('SELECT data FROM signs WHERE reference=?').get(target.reference).data);
+      assert.equal(saved.officialSign.designs[0].jurisdictions[jurKey], undefined);
+      assert.equal(saved.officialSign.designs[1].jurisdictions[jurKey].languages.fr.code, 'fr:B9300');
+    } finally {
+      isolated.close();
+    }
+  });
+
   test('merges into the lowest OTHER, fills empty descriptions only, leaves signs edited meanwhile alone', () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
     const d0 = tpl.officialSign.designs[0];
@@ -811,5 +849,29 @@ describe('reclassification changeset', () => {
     const again = JSON.parse(db.prepare("SELECT data FROM signs WHERE reference='OTHER:B9201'").get().data);
     assert.equal(again.officialSign.designs[0].jurisdictions.netherlands.languages.nl.description, 'Kept');
     db.prepare("DELETE FROM signs WHERE reference IN ('OTHER:B9201','OTHER:B9205','OTHER:B9209')").run();
+  });
+});
+
+describe('order of the lists', () => {
+  test('Convention signs first, then OTHER signs from the most countries to the fewest', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (ref, n) => {
+      const e = structuredClone(tpl);
+      e.reference = ref;
+      e.category = 'OTHER-B';
+      e.relatedSigns = [];
+      e.officialSign.designs = [{ ...structuredClone(d0), jurisdictions: Object.fromEntries(Object.entries(d0.jurisdictions).slice(0, n)) }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:B9301', 1);
+    make('OTHER:B9302', 3);
+    make('OTHER:B9303', 2);
+    const r = await new Client().req('GET', '/api/v1/signs?kind=other&q=B930');
+    assert.deepEqual(r.data.items.map((i) => i.reference), ['OTHER:B9302', 'OTHER:B9303', 'OTHER:B9301']);
+    const all = (await new Client().req('GET', '/api/v1/signs?kind=all&per_page=200')).data.items.map((i) => i.reference);
+    assert.ok(all.indexOf('VIENNA:B-01.1') < all.indexOf('OTHER:B9302'));
+    db.prepare("DELETE FROM signs WHERE reference IN ('OTHER:B9301','OTHER:B9302','OTHER:B9303')").run();
   });
 });

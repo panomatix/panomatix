@@ -1,5 +1,5 @@
 // /api/v1/signs — read, search, create, edit (optimistic locking), delete/restore, history, revert, export.
-import { addRevision, iterCodes, now, storeSign, transaction } from '../db.js';
+import { addRevision, iterCodes, LIST_ORDER, now, storeSign, transaction } from '../db.js';
 import { imagesForEntry, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
@@ -151,7 +151,7 @@ export function registerSignRoutes(router) {
     const { n: total } = ctx.db.prepare(`SELECT COUNT(*) AS n FROM signs s WHERE ${sqlWhere}`).get(...args);
     const rows = ctx.db.prepare(
       `SELECT s.reference, s.category, s.version, s.deleted, s.updated_at, s.data FROM signs s WHERE ${sqlWhere}
-       ORDER BY s.sort_key LIMIT ? OFFSET ?`,
+       ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`,
     ).all(...args, perPage, (page - 1) * perPage);
     const items = rows.map((r) => {
       const d = JSON.parse(r.data);

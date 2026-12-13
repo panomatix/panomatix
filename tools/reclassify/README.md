@@ -47,8 +47,28 @@ Thresholds: `python propose.py --auto 0.975 --review 0.92 --attach-auto 0.95` (s
 
 ## Review and apply
 
+For the local swipe review, run `python3 tools/reclassify/swipe_review.py` and open
+`http://127.0.0.1:8765`. Decisions and chosen destinations are saved in
+`tools/reclassify/work/decisions.json`. For an attachment, the **Panneau** buttons choose another Vienna
+reference and the **Design** buttons choose the destination design for all national signs in that proposal.
+The images shown for a design are its official drawings and national signs, when available.
+If there is no official drawing for the selected design, the review explicitly says so rather than showing
+a different variant as though it matched. The comparison areas scroll independently to keep the controls
+in place while navigating.
+Design navigation follows the number of national signs, from most to fewest (ties keep their original order).
+Changing the Vienna reference selects the design with the most national signs first; an existing selection
+is retained until changed. When the proposal does not identify a single design, the most populated design
+is shown as a preview. If a national sign has no assigned design, choose a design explicitly before approving;
+otherwise a preview does not change the proposal's original per-sign designs.
+
+The downloaded `approved.json` contains the selected destinations as well as approved IDs. Before applying
+it, update the server's `website/server/changeset.js` and `website/server/cli.js` to the version supporting
+`overrides`; older versions silently ignore these choices. Destination versions are checked just like the
+original proposal, and a missing or changed destination is skipped. Automatic proposals that have not been
+explicitly rejected and all descriptions are included in the download, as in the original review workflow.
+
 1. Open `review.html` in a browser: automatic proposals are ticked, the others not. Tick / untick, then
-   **Download approved.json**.
+   **Download approved.json**; alternatively, use the swipe review and its download button.
 2. On the server (dry run first, then for real):
 
 ```sh

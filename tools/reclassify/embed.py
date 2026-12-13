@@ -14,9 +14,12 @@ Output: work/embeddings.npz  — keys (unit keys, or "VIENNA|<file>") and unit-l
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import re
 import sys
+import time
+import urllib.error
 import urllib.parse
 from pathlib import Path
 
@@ -72,32 +75,67 @@ def rasterize(path: Path) -> Image.Image | None:
 
 
 def thumb_url(url: str) -> str | None:
-    """Commons' cached 256 px rendering of a file (enough for a 224 px fingerprint, much faster than the original)."""
+    """Commons' cached 250 px rendering of a file (standard MediaWiki step >= 224 px, much faster than the original)."""
     m = re.match(r"^https://upload\.wikimedia\.org/wikipedia/commons/([0-9a-f])/([0-9a-f]{2})/([^/?]+)", url)
     if not m:
         return None
     name = m.group(3)
     suffix = ".png" if name.lower().endswith(".svg") else ""
-    return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{m.group(1)}/{m.group(2)}/{name}/256px-{name}{suffix}"
+    return f"https://upload.wikimedia.org/wikipedia/commons/thumb/{m.group(1)}/{m.group(2)}/{name}/250px-{name}{suffix}"
+
+
+def _download_target(name: str) -> Path:
+    """Cache path under DOWNLOADS, hashed when percent-encoding would push it past filesystem limits."""
+    quoted = urllib.parse.quote(name, safe="._-()")
+    if len(quoted) + 6 <= 200:
+        return DOWNLOADS / f"{quoted}.thumb"
+    digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:12]
+    stem = re.sub(r"%[0-9A-Fa-f]?$", "", quoted[:120])
+    return DOWNLOADS / f"{stem}_{digest}.thumb"
+
+
+def _fetch_with_retry(url: str) -> tuple[bytes | None, bool, str]:
+    """Return (data, permanent_failure, error_label). Retries transient errors and rate limits."""
+    last_err = ""
+    for attempt in range(4):
+        try:
+            return http_get(url), False, ""
+        except urllib.error.HTTPError as err:
+            last_err = f"HTTP {err.code}"
+            if err.code in (404, 410):
+                return None, True, last_err
+            if err.code == 429 or err.code >= 500:
+                retry_after = err.headers.get("Retry-After") if err.headers else None
+                delay = int(retry_after) if retry_after and retry_after.isdigit() else 5 * (attempt + 1)
+                time.sleep(min(delay, 60))
+                continue
+            return None, False, last_err
+        except Exception as err:  # noqa: BLE001
+            last_err = str(err)
+            time.sleep(2 * (attempt + 1))
+    return None, False, last_err
 
 
 def download(url: str) -> Path | None:
     name = commons_filename(url)
     if not name:
         return None
-    target = DOWNLOADS / (urllib.parse.quote(name, safe="._-()") + ".thumb")
+    target = _download_target(name)
     if target.exists():
         return target if target.stat().st_size else None
+    permanent = False
+    last_err = ""
     for candidate in (thumb_url(url), url.split("?")[0]):  # the original when no thumbnail exists (tiny files)
         if not candidate:
             continue
-        try:
-            target.write_bytes(http_get(candidate))
+        data, is_permanent, err = _fetch_with_retry(candidate)
+        if data is not None:
+            target.write_bytes(data)
             return target
-        except Exception:  # noqa: BLE001
-            continue
-    target.write_bytes(b"")  # remembered as unavailable
-    print(f"  ! download {name}", file=sys.stderr)
+        permanent, last_err = is_permanent, err
+    if permanent:
+        target.write_bytes(b"")  # remembered as unavailable only on 404/410
+    sys.stderr.write(f"  ! download {name} ({last_err})\n")
     return None
 
 
@@ -123,7 +161,7 @@ def pictures(limit: int = 0, only: str = "") -> list[tuple[str, Path]]:
     if limit:
         todo = todo[:limit]
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(2) as pool:
         fetched = dict(zip([u.key for u in todo], pool.map(lambda u: download(urls[u.key]) if urls[u.key] else None, todo)))
     out, missing = [], 0
     for u in units:

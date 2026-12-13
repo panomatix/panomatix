@@ -2,6 +2,7 @@
 import { mediaUrl } from '../images.js';
 import { send } from '../http.js';
 import { ApiError } from '../security.js';
+import { LIST_ORDER } from '../db.js';
 
 const MAX_COUNTRIES = 150;
 
@@ -44,7 +45,7 @@ export function registerCompareRoutes(router) {
     }
     const sqlWhere = where.join(' AND ');
     const { n: total } = ctx.db.prepare(`SELECT COUNT(*) AS n FROM signs s WHERE ${sqlWhere}`).get(...args);
-    const rows = ctx.db.prepare(`SELECT s.reference, s.category, s.data FROM signs s WHERE ${sqlWhere} ORDER BY s.sort_key LIMIT ? OFFSET ?`)
+    const rows = ctx.db.prepare(`SELECT s.reference, s.category, s.data FROM signs s WHERE ${sqlWhere} ORDER BY ${LIST_ORDER} LIMIT ? OFFSET ?`)
       .all(...args, perPage, (page - 1) * perPage);
 
     const wanted = countries.length ? new Set(countries) : null;

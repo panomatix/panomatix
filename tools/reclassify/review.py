@@ -61,9 +61,13 @@ def main() -> None:
                 figs.append(figure(pic_unit(u), u.code))
         return "".join(figs) or '<span class="noimg">—</span>'
 
+    def name(text):
+        return f'<div class="name">“{html.escape(text)}”</div>' if text else ""
+
     rows = []
     moves = [op for op in changeset["ops"] if op["type"] in ("merge", "attach")]
-    moves.sort(key=lambda op: (op["auto"] is False, op["type"], -op["confidence"]))
+    # automatic first; then those whose official English names or Florence-2 descriptions match, most similar pictures first
+    moves.sort(key=lambda op: (op["auto"] is False, op["type"], max(op.get("text_match") or 0, op.get("florence_match") or 0) < 0.85, -op["confidence"]))
     for op in moves:
         codes = {u["code"] for u in op["units"]}
         checked = " checked" if op["auto"] else ""
@@ -71,10 +75,12 @@ def main() -> None:
             f'<tr class="{op["type"]} {"auto" if op["auto"] else "review"}">'
             f'<td><input type="checkbox" value="{op["id"]}"{checked}></td>'
             f'<td><b>{op["type"]}</b><br><span class="badge {"auto" if op["auto"] else "review"}">{"automatic" if op["auto"] else "to review"}</span>'
-            f'<br><small>similarity {op["confidence"]:.3f}</small></td>'
-            f'<td><a href="{changeset["site"]}/#/sign/{op["from"]}" target="_blank">{op["from"]}</a><div class="pics">{side(op["from"], codes)}</div></td>'
+            f'<br><small>similarity {op["confidence"]:.3f}</small>'
+            + (f'<br><small>names {op["text_match"]:.2f}</small>' if op.get("text_match") is not None else "")
+            + (f'<br><small>florence {op["florence_match"]:.2f}</small>' if op.get("florence_match") is not None else "") + '</td>'
+            f'<td><a href="{changeset["site"]}/#/sign/{op["from"]}" target="_blank">{op["from"]}</a><div class="pics">{side(op["from"], codes)}</div>{name(op.get("from_en"))}</td>'
             f'<td class="arrow">→</td>'
-            f'<td><a href="{changeset["site"]}/#/sign/{op["into"]}" target="_blank">{op["into"]}</a><div class="pics">{side(op["into"])}</div></td>'
+            f'<td><a href="{changeset["site"]}/#/sign/{op["into"]}" target="_blank">{op["into"]}</a><div class="pics">{side(op["into"])}</div>{name(op.get("into_en"))}</td>'
             f'<td class="why">{html.escape(op["reason"])}</td></tr>')
     describes = [op["id"] for op in changeset["ops"] if op["type"] == "describe"]
     n_desc = sum(len(op["items"]) for op in changeset["ops"] if op["type"] == "describe")
@@ -85,7 +91,7 @@ h1{{font-size:18px;margin:0}} table{{border-collapse:collapse;width:100%}} td{{b
 .pics{{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}} figure{{margin:0;text-align:center;width:{THUMB}px}} figure img{{width:{THUMB}px;height:{THUMB}px;background:#f4f6f8;border-radius:4px}}
 figcaption{{font-size:11px;word-break:break-all;color:#555}} .arrow{{font-size:22px;color:#009edb;vertical-align:middle}} .why{{max-width:320px;color:#444}}
 .badge{{font-size:11px;padding:1px 6px;border-radius:9px}} .badge.auto{{background:#dff3e4;color:#17643a}} .badge.review{{background:#fff0d9;color:#8a5300}}
-.noimg{{color:#999;font-size:12px}} button{{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #009edb;background:#009edb;color:#fff;cursor:pointer}}
+.noimg{{color:#999;font-size:12px}} .name{{font-size:12px;color:#17643a;margin-top:4px;max-width:380px}} button{{font:inherit;padding:6px 12px;border-radius:6px;border:1px solid #009edb;background:#009edb;color:#fff;cursor:pointer}}
 button.secondary{{background:#fff;color:#009edb}} tr.hidden{{display:none}} a{{color:#00739f}}
 </style></head><body>
 <header><h1>Reclassification of the OTHER signs</h1>
