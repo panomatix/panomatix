@@ -344,6 +344,7 @@ function tabs(ctx, items, { label, empty }) {
       b.tabIndex = on ? 0 : -1;
     });
     panel.setAttribute('aria-labelledby', `tab-${it.key}`);
+    ctx.current = it.key;
     panel.replaceChildren(...[it.render()].flat(Infinity).filter((x) => x && typeof x === "object"));
     if (!initial) history.replaceState(null, '', `${signHref(ctx.ref)}?tab=${it.key}`);
     if (scroll) strip.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -353,8 +354,38 @@ function tabs(ctx, items, { label, empty }) {
   return h('div.tabs-box', {}, strip, panel);
 }
 
+/** Vertical list of the countries of the database with no national sign on this sign: click one to add it. */
+function missingAside(ctx, d, all) {
+  const present = new Set([...d.officialSign.designs, ...(d.relatedSigns ?? [])].flatMap((x) => Object.keys(x.jurisdictions ?? {})));
+  const seen = new Map();
+  for (const c of all) if (!present.has(c.jurisdiction) && !seen.has(c.jurisdiction)) seen.set(c.jurisdiction, c);
+  const missing = [...seen.values()].sort((a, b) => pretty(a.jurisdiction).localeCompare(pretty(b.jurisdiction), lang));
+  const filter = h('input', { type: 'search', placeholder: t('Filter: country or code…'), 'aria-label': t('Filter: country or code…') });
+  const item = (c) => {
+    const label = [flag(c.country_code), h('span.mc-name', {}, pretty(c.jurisdiction)), h('code.mc-cc', {}, c.country_code)];
+    return h('li', { dataset: { q: `${pretty(c.jurisdiction)} ${c.jurisdiction} ${c.country_code}`.toLowerCase() } },
+      ctx.editable ? h('button.mc-row', {
+        type: 'button', title: t('Add the national sign of {country}', { country: pretty(c.jurisdiction) }),
+        onclick: () => openUnitEditor(ctx.ref, ctx.current ?? 'd0', c.jurisdiction, { countryCode: c.country_code, onSaved: () => navigate(`#${currentPath()}`) })
+          .catch((err) => toast(err.message, 'error')),
+      }, ...label, icon('plus')) : h('span.mc-row', {}, ...label));
+  };
+  const list = h('ul.mc-list', {}, missing.map(item));
+  filter.addEventListener('input', () => {
+    const q = filter.value.trim().toLowerCase();
+    for (const li of list.children) li.hidden = Boolean(q) && !li.dataset.q.includes(q);
+  });
+  return h('aside.missing-countries', { 'aria-label': t('Missing countries') },
+    h('h2', {}, t('Missing countries ({n})', { n: missing.length })),
+    h('p.small.muted', {}, missing.length
+      ? (ctx.editable ? t('Countries of the database with no national sign here. Click one to add it to the selected design.') : t('Countries of the database with no national sign here.'))
+      : t('Every country of the database has a national sign here.')),
+    missing.length > 8 ? filter : null,
+    list);
+}
+
 export async function viewSign(ref) {
-  const [s, voc] = await Promise.all([get(signPath(ref)), vocab()]);
+  const [s, voc, allCountries] = await Promise.all([get(signPath(ref)), vocab(), countries()]);
   const d = s.data;
   const wanted = new URLSearchParams(currentPath().split('?')[1] ?? '').get('tab');
   const ctx = { ref, sign: s, images: s.images, panelImages: s.panel_images ?? {}, official: s.vienna_images ?? [], editable: Boolean(session.user) && !s.deleted, wanted, selectors: [] };
@@ -400,6 +431,7 @@ export async function viewSign(ref) {
             type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
             onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
           }, icon('move'), t('Merge into another sign')) : null))),
+    h('div.sign-body', {}, h('div.sign-main', {},
     h('section.sign-section', {},
       h('div.row.between', {},
         h('h2', {}, t('Designs ({n})', { n: designs.length })),
@@ -411,5 +443,6 @@ export async function viewSign(ref) {
     h('section.sign-section', {},
       h('h2', {}, t('Related signs ({n})', { n: relatedItems.length })),
       h('p.small.muted', {}, t('National signs attached to this sign without being one of its designs (another symbol, a local variant…).')),
-      tabs(ctx, relatedItems, { label: t('Related signs'), empty: t('No related sign.') })));
+      tabs(ctx, relatedItems, { label: t('Related signs'), empty: t('No related sign.') }))),
+    missingAside(ctx, d, allCountries)));
 }

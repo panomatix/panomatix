@@ -70,9 +70,9 @@ export function newDesignFrom(labels, template) {
   return d;
 }
 
-/** Index of the design of `entry` with the same shape and colours, if any. */
-function designFor(entry, labels) {
-  const keys = ['shape', 'background_color', 'border_color'];
+/** Index of the design of `entry` with the same shape and colours, if any (`strict`: the symbol colour too). */
+function designFor(entry, labels, strict = false) {
+  const keys = ['shape', 'background_color', 'border_color', ...(strict ? ['symbol_color'] : [])];
   const i = (entry.officialSign?.designs ?? []).findIndex((d) => keys.every((k) => (d[k] ?? null) === (labels?.[k] ?? null)));
   return i >= 0 ? i : null;
 }
@@ -167,11 +167,15 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
         if (override !== undefined && !dst.officialSign?.designs?.[override.design]) {
           throw new Error('reviewed design no longer exists');
         }
+        // designs to add where missing, as unofficial ones (versions: []), in the order given
+        for (const labels of op.newDesigns ?? []) {
+          if (designFor(dst, labels, true) === null) (dst.officialSign.designs ??= []).push(newDesignFrom(labels, null));
+        }
         const moved = [];
         for (const u of op.units) {
           const found = findUnit(src, u.code);
           if (!found) continue; // already moved by an earlier proposal
-          if (u.design === undefined) u.design = designFor(dst, u.labels);
+          if (u.design === undefined) u.design = designFor(dst, u.labels, Boolean(op.newDesigns));
           let d = Number.isInteger(u.design) ? dst.officialSign.designs[u.design] : null;
           if (!d) {
             if (!op.into.startsWith('OTHER:')) { log(`  ${u.code}: no design of the same shape and colours in ${op.into}: left where it is`); continue; }
@@ -184,11 +188,12 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
           moved.push(`${u.code} (${how})`);
         }
         if (!moved.length) throw new Error('nothing left to move');
-        const why = `${op.type === 'merge' ? 'same sign' : 'Convention sign'}, similarity ${op.confidence}`;
-        if (op.type === 'merge' && !(dst.legacyReferences ?? []).includes(op.from)) dst.legacyReferences = [...(dst.legacyReferences ?? []), op.from];
-        write(into, dst, `Reclassification: ${moved.join(', ')} from ${op.from} (${why})`, ts);
+        const why = op.why ?? `${op.type === 'merge' ? 'same sign' : 'Convention sign'}, similarity ${op.confidence}`;
         pruneEmptyOtherDesigns(src);
         const empty = op.from.startsWith('OTHER:') && countries(src).size === 0;
+        // the reference of a sign merged away stays findable from where it went
+        if ((op.type === 'merge' || empty) && !(dst.legacyReferences ?? []).includes(op.from)) dst.legacyReferences = [...(dst.legacyReferences ?? []), op.from];
+        write(into, dst, `Reclassification: ${moved.join(', ')} from ${op.from} (${why})`, ts);
         write(from, src, `Reclassification: ${moved.length} national sign(s) moved to ${op.into} (${why})${empty ? '; no country left: merged into ' + op.into : ''}`, ts, { deleted: empty });
         if (empty) {
           report.deleted.push(op.from);

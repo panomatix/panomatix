@@ -196,7 +196,7 @@
       "propertyNames": { "pattern": "^[a-z0-9_]{2,60}$" },
       "additionalProperties": { "$ref": "#/$defs/jurisdiction" }
     },
-    "shape": { "enum": [null, "arrow_rectangle", "circle", "cross", "diamond", "inverted_triangle", "octagon", "pentagon", "rectangle", "square", "triangle"] },
+    "shape": { "enum": [null, "arrow_rectangle", "circle", "cross", "diamond", "hexagon", "inverted_triangle", "octagon", "pentagon", "rectangle", "shield", "square", "triangle"] },
     "color": { "enum": [null, "black", "blue", "brown", "dark", "dark blue", "green", "grey", "light grey", "dark grey", "orange", "purple", "red", "white", "yellow"] },
     "design": {
       "type": "object",
