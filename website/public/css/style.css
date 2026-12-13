@@ -721,3 +721,12 @@ button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }
   .hero-id .wd-status { text-align: left; }
   .sign-section h2 { margin-top: 1.2em; }
 }
+
+/* images of every code of a national sign */
+.variant-images { margin-top: 18px; }
+.variant-images h5 { margin-top: 0; }
+.dz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
+.dropzone.mini { min-height: 0; height: 112px; width: auto; padding: 8px 6px 6px; gap: 4px; }
+.dropzone.mini img { max-height: 70px; max-width: 100%; object-fit: contain; }
+.dropzone.mini .dz-empty { font-size: 1.6rem; }
+.dz-code { font-size: .74rem; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

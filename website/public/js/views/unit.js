@@ -504,6 +504,17 @@ export function pickCountry(existing, allCountries) {
  * Edit ONE national sign (create it when the country is not there yet).
  * `onSaved(view)` is called after a save or a removal.
  */
+/** The code a file name stands for: "BR-25.svg", "br_25.png" or "25.jpg" -> "br:25" (null if none or several). */
+export function matchCode(name, codes) {
+  const norm = (x) => x.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/[^a-z0-9]/g, '');
+  const file = norm(name);
+  const exact = codes.filter((c) => norm(c) === file || norm(c.slice(c.indexOf(':') + 1)) === file);
+  if (exact.length === 1) return exact[0];
+  // the longest code whose number ends the file name ("panneau-br-25" -> br:25)
+  const ends = codes.map((c) => [c, norm(c.slice(c.indexOf(':') + 1))]).filter(([, n]) => n && file.endsWith(n)).sort((a, b) => b[1].length - a[1].length);
+  return ends.length && (ends.length === 1 || ends[0][1].length > ends[1][1].length) ? ends[0][0] : null;
+}
+
 export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryCode } = {}) {
   const [view, voc] = await Promise.all([get(unitPath(reference, loc, jurKey)), vocab()]);
   void voc;
@@ -529,37 +540,65 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
     const shared = sharedCodes(langs) && !state.perLanguage;
     const first = Object.values(langs)[0];
     const code = first?.code ?? '';
-    const imgUrl = images[code]?.[0];
-    const pending = pendingUploads.get(code);
-    const fileInput = h('input', { type: 'file', accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,image/*', class: 'visually-hidden' });
-    const takeFile = async (file) => {
-      if (!file) return;
-      if (!code) return toast(t('Enter the code first.'), 'error');
-      if (savedCodes.has(code)) {
+    const allCodes = [...new Set(Object.values(langs).flatMap((l) => l.codes ?? []))];
+    // one image for one code: sent now if the code is saved, else when the national sign is saved
+    const uploadFor = async (c, file) => {
+      if (savedCodes.has(c)) {
         const fd = new FormData();
-        fd.append('code', code);
+        fd.append('code', c);
         fd.append('file', file);
         try {
           const r = await api('POST', '/api/v1/images', fd, { form: true });
-          images[code] = [r.url, ...(images[code] ?? [])];
-          toast(uploadedMessage(r));
-        } catch (err) { toast(err.message, 'error'); }
-      } else {
-        pendingUploads.set(code, file);
-        toast(t('The image will be uploaded when you save.'));
+          images[c] = [r.url, ...(images[c] ?? [])];
+          return r;
+        } catch (err) { toast(`${c}: ${err.message}`, 'error'); return null; }
       }
+      pendingUploads.set(c, file);
+      return 'pending';
+    };
+    // several files at once: each goes to the code its file name names ("BR-25.svg" -> br:25)
+    const takeFiles = async (files, target) => {
+      files = [...(files ?? [])];
+      if (!files.length) return;
+      if (!target && !allCodes.length) return toast(t('Enter the code first.'), 'error');
+      const plan = files.length === 1 && target ? [[target, files[0]]] : files.map((f) => [matchCode(f.name, allCodes), f]);
+      const unknown = plan.filter(([c]) => !c).map(([, f]) => f.name);
+      let sent = 0;
+      let later = 0;
+      for (const [c, f] of plan.filter(([c]) => c)) {
+        const r = await uploadFor(c, f);
+        if (r === 'pending') later += 1;
+        else if (r) sent += 1;
+      }
+      if (sent) toast(t('{n} image(s) uploaded.', { n: sent }));
+      if (later) toast(t('{n} image(s) will be uploaded when you save.', { n: later }));
+      if (unknown.length) toast(t('No code matches these files: {list}. Drop them on the right code.', { list: unknown.join(', ') }), 'error');
       redraw();
     };
-    fileInput.addEventListener('change', () => takeFile(fileInput.files[0]));
-    const drop = h('label.dropzone', {
-      title: t('Drop an image here or click to choose one'),
-      ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
-      ondragleave: (e) => e.currentTarget.classList.remove('over'),
-      ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); takeFile(e.dataTransfer.files[0]); },
-    },
-    pending ? h('img', { src: URL.createObjectURL(pending), alt: '' }) : imgUrl ? h('img', { src: imgUrl, alt: code }) : h('span.dz-empty', {}, '＋'),
-    h('span.dz-hint', {}, pending ? t('Will be uploaded on save') : imgUrl ? t('Replace the image') : t('Add an image')),
-    fileInput);
+    const dropzone = (c, { big = false } = {}) => {
+      const input = h('input', { type: 'file', multiple: true, accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,image/*', class: 'visually-hidden' });
+      input.addEventListener('change', () => takeFiles(input.files, c));
+      const pend = pendingUploads.get(c);
+      const url = images[c]?.[0];
+      return h(big ? 'label.dropzone' : 'label.dropzone.mini', {
+        title: t('Drop an image here or click to choose one'),
+        ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
+        ondragleave: (e) => e.currentTarget.classList.remove('over'),
+        ondrop: (e) => { e.preventDefault(); e.currentTarget.classList.remove('over'); takeFiles(e.dataTransfer.files, c); },
+      },
+      pend ? h('img', { src: URL.createObjectURL(pend), alt: '' }) : url ? h('img', { src: url, alt: c }) : h('span.dz-empty', {}, '＋'),
+      big ? h('span.dz-hint', {}, pend ? t('Will be uploaded on save') : url ? t('Replace the image') : t('Add an image')) : h('code.dz-code', {}, c),
+      input);
+    };
+    const drop = code ? dropzone(code, { big: true }) : h('label.dropzone', { onclick: () => toast(t('Enter the code first.'), 'error') }, h('span.dz-empty', {}, '＋'), h('span.dz-hint', {}, t('Add an image')));
+    // every code of the country, each with its picture: replace one, or drop several files at once
+    const gallery = allCodes.length > 1 ? h('div.variant-images', {},
+      h('h5', {}, t('Images of every code')),
+      h('p.small.muted', {}, t('Drop one image on a code, or several files anywhere here: each goes to the code its file name contains (BR-25.svg → br:25).')),
+      h('div.dz-grid', {
+        ondragover: (e) => e.preventDefault(),
+        ondrop: (e) => { if (e.target.closest('label.dropzone')) return; e.preventDefault(); takeFiles(e.dataTransfer.files, null); },
+      }, allCodes.map((c) => dropzone(c)))) : null;
 
     let codeBlock;
     if (shared) {
@@ -643,7 +682,7 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
             renderItem: (s, i, p) => h('div.grid2', {}, field('File', text(s, 'file', { path: p })), field('URL', text(s, 'url', { path: p, nullable: true }))),
           })
           : h('button.btn.small', { type: 'button', onclick: () => { d.sources = []; r3(); } }, `+ ${t('Add a source')}`)))));
-    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), more];
+    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), gallery, more];
   }, 'section', { class: 'variant' });
 
   const signImg = () => images[mainCode(state.data)]?.[0] ?? here?.image ?? null;
