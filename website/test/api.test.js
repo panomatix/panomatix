@@ -7,11 +7,12 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { createApp } from '../server/app.js';
 import { loadConfig } from '../server/config.js';
-import { addRevision, now, openDatabase, storeSign } from '../server/db.js';
+import { addRevision, now, openDatabase, storeSign, transaction } from '../server/db.js';
 import { hashPassword } from '../server/security.js';
 import { restoreBackups, runBackup } from '../server/backup.js';
 import { fetchMissingImages, missingImages } from '../server/fetch-images.js';
 import { applyChangeset } from '../server/changeset.js';
+import { renumberOthers } from '../server/renumber.js';
 import { normalizeEntry, validateEntry } from '../server/validation.js';
 import sharp from 'sharp';
 
@@ -798,7 +799,8 @@ describe('reclassification changeset', () => {
     }
   });
 
-  test('merges into the lowest OTHER, fills empty descriptions only, leaves signs edited meanwhile alone', () => {
+  test('merges into the lowest OTHER, fills empty descriptions only, leaves signs edited meanwhile alone, then renumbers', () => {
+    const db = openDatabase(':memory:');
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
     const d0 = tpl.officialSign.designs[0];
     const [, jur] = Object.entries(d0.jurisdictions)[0];
@@ -833,22 +835,25 @@ describe('reclassification changeset', () => {
     assert.equal(r.applied, 2);
     assert.deepEqual(r.skipped.map((x) => x.id), ['m2']);
     assert.deepEqual(r.deleted, ['OTHER:B9205']);
-    const target = JSON.parse(db.prepare("SELECT data FROM signs WHERE reference='OTHER:B9201'").get().data);
+    // then numbered by countries: B9201 (2 countries) is B1, B9209 B2, the deleted B9205 B-deleted-1
+    assert.equal(r.renumbered, 3);
+    const target = JSON.parse(db.prepare("SELECT data FROM signs WHERE reference='OTHER:B1'").get().data);
     const nl = target.officialSign.designs[0].jurisdictions.netherlands;
     assert.equal(nl.languages.nl.description, 'Voorrangskruispunt'); // found by its code where it went
     assert.deepEqual(nl.description, { en: 'Priority crossroads' });
-    assert.ok(target.legacyReferences.includes('OTHER:B9205'));
-    assert.equal(db.prepare("SELECT deleted FROM signs WHERE reference='OTHER:B9205'").get().deleted, 1);
+    assert.ok(target.legacyReferences.includes('OTHER:B-deleted-1'));
+    assert.equal(db.prepare("SELECT deleted FROM signs WHERE reference='OTHER:B-deleted-1'").get().deleted, 1);
+    assert.equal(db.prepare("SELECT version FROM signs WHERE reference='OTHER:B2'").get().version, 3);
     assert.equal(validateEntry(target).length, 0);
     // a second run of the same proposals changes nothing, and never overwrites a filled description
-    const row = db.prepare("SELECT version FROM signs WHERE reference='OTHER:B9201'").get();
+    const row = db.prepare("SELECT version FROM signs WHERE reference='OTHER:B1'").get();
     nl.languages.nl.description = 'Kept';
     storeSign(db, target, { version: row.version + 1, userId: null, ts: now(), insert: false });
     const r2 = applyChangeset(db, changeset);
     assert.equal(r2.deleted.length, 0);
-    const again = JSON.parse(db.prepare("SELECT data FROM signs WHERE reference='OTHER:B9201'").get().data);
+    const again = JSON.parse(db.prepare("SELECT data FROM signs WHERE reference='OTHER:B1'").get().data);
     assert.equal(again.officialSign.designs[0].jurisdictions.netherlands.languages.nl.description, 'Kept');
-    db.prepare("DELETE FROM signs WHERE reference IN ('OTHER:B9201','OTHER:B9205','OTHER:B9209')").run();
+    db.close();
   });
 });
 
@@ -873,5 +878,153 @@ describe('order of the lists', () => {
     const all = (await new Client().req('GET', '/api/v1/signs?kind=all&per_page=200')).data.items.map((i) => i.reference);
     assert.ok(all.indexOf('VIENNA:B-01.1') < all.indexOf('OTHER:B9302'));
     db.prepare("DELETE FROM signs WHERE reference IN ('OTHER:B9301','OTHER:B9302','OTHER:B9303')").run();
+  });
+});
+
+describe('designs and merging of OTHER signs', () => {
+  test('suggests the Convention looks of the category, adds an unofficial design, merges an OTHER into a Convention sign', async () => {
+    const vienna = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const [d0, d1] = vienna.officialSign.designs;
+    const e = structuredClone(vienna);
+    Object.assign(e, { reference: 'OTHER:B9400', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] });
+    e.officialSign.designs = [
+      { ...structuredClone(d0), versions: [], jurisdictions: { austria: structuredClone(d0.jurisdictions.austria) } },
+      { ...structuredClone(d0), shape: 'circle', background_color: 'green', border_color: null, symbol_color: 'white', versions: [], jurisdictions: { bulgaria: structuredClone(d0.jurisdictions.bulgaria) } },
+    ];
+    e.officialSign.designs[0].jurisdictions.austria.languages = { de: { code: 'at:B9400', codes: ['at:B9400'], text: null, description: null } };
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const c = new Client();
+    await signUp(c, 'merger@example.org', 'Merger', 'merger long password');
+
+    // the looks of the Convention's B signs this OTHER does not have yet, with their official picture
+    const sugg = (await c.req('GET', '/api/v1/signs/OTHER%3AB9400/design-suggestions')).data.items;
+    const yellow = sugg.find((s) => s.labels.background_color === d1.background_color && s.labels.shape === d1.shape);
+    assert.ok(yellow?.image?.includes('yellow'));
+    assert.ok(!sugg.some((s) => s.labels.shape === d0.shape && s.labels.background_color === d0.background_color));
+
+    // an unofficial design: versions [], refused twice
+    let s = (await sign(c, 'OTHER:B9400')).data;
+    let r = await c.req('POST', '/api/v1/signs/OTHER%3AB9400/designs', { version: s.version, labels: yellow.labels });
+    assert.equal(r.status, 201);
+    assert.equal(r.data.loc, 'd2');
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AB9400/designs', { version: r.data.version, labels: yellow.labels });
+    assert.equal(r.status, 409);
+    s = (await sign(c, 'OTHER:B9400')).data;
+    assert.deepEqual(s.data.officialSign.designs[2].versions, []);
+
+    // merging is for moderators
+    const assignments = [{ loc: 'd0', jur: 'austria', design: 0 }, { loc: 'd1', jur: 'bulgaria', design: 'new' }];
+    const target = (await sign(c, 'VIENNA:B-01.1')).data;
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AB9400/merge', { version: s.version, into: 'VIENNA:B-01.1', assignments });
+    assert.equal(r.status, 403);
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    r = await m.req('POST', '/api/v1/signs/OTHER%3AB9400/merge', { version: s.version, into: 'VIENNA:B-01.1', into_version: target.version, assignments });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.deleted, true);
+    assert.equal(r.data.moved, 2);
+    const after = (await sign(m, 'VIENNA:B-01.1')).data.data;
+    const designs = after.officialSign.designs;
+    assert.equal(designs.length, target.data.officialSign.designs.length + 1);
+    assert.ok(designs[0].jurisdictions.austria.languages.de.codes.includes('at:B9400'));
+    const added = designs.at(-1);
+    assert.equal(added.shape, 'circle');
+    assert.deepEqual(added.versions, []);
+    assert.deepEqual(Object.keys(added.jurisdictions), ['bulgaria']);
+    // the emptied OTHER sign left the numbering of the B signs
+    assert.match(r.data.from, /^OTHER:B-deleted-\d+$/);
+    assert.ok(after.legacyReferences.includes(r.data.from));
+    assert.equal((await sign(m, r.data.from)).data.deleted, true);
+    // put the Convention sign back as it was for the other tests
+    const v = (await sign(m, 'VIENNA:B-01.1')).data.version;
+    assert.equal((await m.req('PUT', '/api/v1/signs/VIENNA%3AB-01.1', { version: v, data: target.data })).status, 200);
+    db.prepare('DELETE FROM signs WHERE reference=?').run(r.data.from);
+  });
+});
+
+describe('numbering of the OTHER signs', () => {
+  test('by number of countries; deletions leave it, restorations come back; references, history and backups follow', async () => {
+    const iso = openDatabase(':memory:');
+    try {
+      const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+      const d0 = tpl.officialSign.designs[0];
+      const ts = now();
+      const make = (ref, n, extra = {}) => {
+        const e = { ...structuredClone(tpl), reference: ref, category: 'OTHER-C', relatedSigns: [], legacyReferences: [], ...extra };
+        e.officialSign.designs = [{ ...structuredClone(d0), jurisdictions: Object.fromEntries(Object.entries(d0.jurisdictions).slice(0, n)) }];
+        normalizeEntry(e);
+        storeSign(iso, e, { version: 1, userId: null, ts, insert: true });
+        addRevision(iso, { reference: ref, version: 1, action: 'create', entry: e, ts });
+      };
+      make('OTHER:C7', 1);
+      make('OTHER:C3', 3);
+      make('OTHER:C5', 2, { legacyReferences: ['OTHER:C7'] });
+      const refs = () => iso.prepare("SELECT reference FROM signs WHERE reference LIKE 'OTHER:C%' ORDER BY reference").all().map((r) => r.reference);
+      transaction(iso, () => renumberOthers(iso, ['C']));
+      assert.deepEqual(refs(), ['OTHER:C1', 'OTHER:C2', 'OTHER:C3']);
+      const c2 = JSON.parse(iso.prepare("SELECT data FROM signs WHERE reference='OTHER:C2'").get().data);
+      assert.deepEqual(c2.legacyReferences, ['OTHER:C3']); // the old C7 is now C3
+      assert.equal(iso.prepare("SELECT COUNT(*) AS n FROM revisions WHERE reference='OTHER:C1'").get().n, 1); // its history followed
+      // deleting C1: it becomes C-deleted-1 and the others move up
+      iso.prepare("UPDATE signs SET deleted=1 WHERE reference='OTHER:C1'").run();
+      const moves = transaction(iso, () => renumberOthers(iso, ['C']));
+      assert.equal(moves.get('OTHER:C1'), 'OTHER:C-deleted-1');
+      assert.deepEqual(refs(), ['OTHER:C-deleted-1', 'OTHER:C1', 'OTHER:C2']);
+      // restored, it takes its rank again
+      iso.prepare("UPDATE signs SET deleted=0 WHERE reference='OTHER:C-deleted-1'").run();
+      transaction(iso, () => renumberOthers(iso, ['C']));
+      assert.deepEqual(refs(), ['OTHER:C1', 'OTHER:C2', 'OTHER:C3']);
+      assert.equal(iso.prepare("SELECT COUNT(*) AS n FROM renumberings").get().n, 3);
+      assert.equal(iso.prepare("SELECT COUNT(*) AS n FROM sign_codes WHERE reference NOT IN (SELECT reference FROM signs)").get().n, 0);
+    } finally {
+      iso.close();
+    }
+  });
+
+  test('deleting an OTHER sign through the API renames it and answers with its new reference', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const e = { ...structuredClone(tpl), reference: 'OTHER:SX1', category: 'OTHER-SD', relatedSigns: [] };
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    const r = await m.req('DELETE', '/api/v1/signs/OTHER%3ASX1', { version: 1, comment: 'test' });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.reference, 'OTHER:SX-deleted-1');
+    const back = await m.req('POST', '/api/v1/signs/OTHER%3ASX-deleted-1/restore', { version: r.data.version });
+    assert.equal(back.data.reference, 'OTHER:SX1');
+    db.prepare("DELETE FROM signs WHERE reference='OTHER:SX1'").run();
+  });
+});
+
+describe('deleting a design', () => {
+  test('moves its national signs elsewhere or removes them; Convention designs are for moderators', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const [d0, d1] = tpl.officialSign.designs;
+    const e = { ...structuredClone(tpl), reference: 'OTHER:Q1', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+    const one = (d, key) => ({ ...structuredClone(d), versions: [], jurisdictions: { [key]: structuredClone(d.jurisdictions[key]) } });
+    e.officialSign.designs = [one(d0, 'austria'), one(d0, 'belgium'), one(d1, 'finland')];
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const c = new Client();
+    await signUp(c, 'designer@example.org', 'Designer', 'designer long password');
+    let s = (await sign(c, 'OTHER:Q1')).data;
+    // design 1 (austria) goes; austria moves to design 2 (index 1 before, 0 after)
+    let r = await c.req('DELETE', '/api/v1/signs/OTHER%3AQ1/designs/0', { version: s.version, national: 'move', to: 'd1' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    s = (await sign(c, 'OTHER:Q1')).data;
+    assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium'], ['finland']]);
+    // design 2 goes with finland
+    r = await c.req('DELETE', '/api/v1/signs/OTHER%3AQ1/designs/1', { version: s.version, national: 'delete' });
+    assert.equal(r.status, 200);
+    s = (await sign(c, r.data.reference)).data;
+    assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium']]);
+    const hist = JSON.stringify((await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}/revisions`)).data);
+    assert.ok(hist.includes('Design 1 removed (1 national sign(s) moved to design 1)'));
+    // a design the Convention draws: not for contributors
+    const v = (await sign(c, 'VIENNA:B-01.1')).data;
+    assert.equal((await c.req('DELETE', '/api/v1/signs/VIENNA%3AB-01.1/designs/1', { version: v.version, national: 'move', to: 'd0' })).status, 403);
+    db.prepare('DELETE FROM signs WHERE reference=?').run(r.data.reference);
   });
 });

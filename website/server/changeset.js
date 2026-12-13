@@ -8,8 +8,9 @@
 import { addRevision, now, storeSign, transaction } from './db.js';
 import { pruneEmptyOtherDesigns } from './routes/units.js';
 import { normalizeEntry, validateEntry } from './validation.js';
+import { otherLetter, renumberOthers } from './renumber.js';
 
-const DESIGN_LABELS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity'];
+export const DESIGN_LABELS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity'];
 
 function containers(entry) {
   return [...(entry.officialSign?.designs ?? []), ...(entry.relatedSigns ?? [])];
@@ -25,10 +26,10 @@ function findUnit(entry, code) {
   return null;
 }
 
-const countries = (entry) => new Set(containers(entry).flatMap((c) => Object.values(c.jurisdictions ?? {}).map((j) => j.countryCode)));
+export const countries = (entry) => new Set(containers(entry).flatMap((c) => Object.values(c.jurisdictions ?? {}).map((j) => j.countryCode)));
 
 /** Put `data` under `key` in design `d`; when the country already has a national sign there, merge into it. */
-function place(d, key, data) {
+export function place(d, key, data) {
   d.jurisdictions ??= {};
   const existingKey = d.jurisdictions[key] ? key : Object.keys(d.jurisdictions).find((k) => d.jurisdictions[k].countryCode === data.countryCode);
   if (!existingKey) {
@@ -56,7 +57,7 @@ function place(d, key, data) {
 
 /** A new design of an OTHER sign for a national sign that matches none of its designs: the labels of the
  *  design it came from (its other fields too when it came from a design, not from a related sign). */
-function newDesignFrom(labels, template) {
+export function newDesignFrom(labels, template) {
   const isDesign = template && Array.isArray(template.versions);
   const d = {
     shape: null, background_color: null, border_color: null, symbol_color: null,
@@ -82,7 +83,8 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
   // merges and attaches first, descriptions last (they find each national sign by its code, wherever it went)
   ops.sort((a, b) => (a.type === 'describe') - (b.type === 'describe'));
   const bumps = new Map(); // reference -> revisions written by this run
-  const report = { applied: 0, skipped: [], deleted: [], redirected: 0 };
+  const report = { applied: 0, skipped: [], deleted: [], redirected: 0, renumbered: 0 };
+  const letters = new Set(); // OTHER letters whose numbering (by number of countries) changed
   // OTHER signs merged away during this run -> where they went. The proposals were made in pairs
   // (A ~ B, B ~ C): once B has gone into C, "A → B" means "A → C".
   const mergedInto = new Map();
@@ -193,6 +195,7 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
           mergedInto.set(op.from, op.into);
         }
         report.applied += 1;
+        letters.add(otherLetter(op.from)).add(otherLetter(op.into));
         log(`${op.id} ${op.from} → ${op.into}: ${moved.join(', ')}${empty ? ` — ${op.from} deleted (merged)` : ''}`);
       });
     } catch (err) {
@@ -200,5 +203,7 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
       log(`${op.id} skipped: ${err.message}`);
     }
   }
+  // once at the end: the proposals name the signs by their numbers before the run
+  if (!dryRun && letters.size) report.renumbered = transaction(db, () => renumberOthers(db, letters)).size;
   return report;
 }

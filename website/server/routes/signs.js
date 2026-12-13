@@ -4,6 +4,7 @@ import { imagesForEntry, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
+import { otherLetter, renumberOthers } from '../renumber.js';
 
 const userName = (db, id) => (id == null ? null : db.prepare('SELECT id, display_name FROM users WHERE id=?').get(id) ?? null);
 
@@ -228,7 +229,7 @@ export function registerSignRoutes(router) {
     const version = expectVersion(body.version);
     const comment = cleanComment(body.comment);
     const ts = now();
-    transaction(ctx.db, () => {
+    const ref = transaction(ctx.db, () => {
       const row = loadRow(ctx.db, ctx.params.ref);
       if (row.deleted) throw new ApiError(409, 'deleted', 'This sign is already deleted.');
       if (row.version !== version) throw conflict(row);
@@ -236,8 +237,10 @@ export function registerSignRoutes(router) {
       storeSign(ctx.db, entry, { version: version + 1, userId: user.id, ts, deleted: true, insert: false });
       ctx.images.learnEntry(entry);
       addRevision(ctx.db, { reference: row.reference, version: version + 1, action: 'delete', entry: null, comment, userId: user.id, ts });
+      // a deleted OTHER sign leaves the numbering: it is renamed, the following ones move up
+      return renumberOthers(ctx.db, [otherLetter(row.reference)], { userId: user.id, ts }).get(row.reference) ?? row.reference;
     });
-    send(ctx, 200, fullSign(ctx, loadRow(ctx.db, ctx.params.ref)));
+    send(ctx, 200, fullSign(ctx, loadRow(ctx.db, ref)));
   });
 
   router.add('POST', '/api/v1/signs/:ref/restore', async (ctx) => {
@@ -246,7 +249,7 @@ export function registerSignRoutes(router) {
     const version = expectVersion(body.version);
     const comment = cleanComment(body.comment);
     const ts = now();
-    transaction(ctx.db, () => {
+    const ref = transaction(ctx.db, () => {
       const row = loadRow(ctx.db, ctx.params.ref);
       if (!row.deleted) throw new ApiError(409, 'not_deleted', 'This sign is not deleted.');
       if (row.version !== version) throw conflict(row);
@@ -254,8 +257,10 @@ export function registerSignRoutes(router) {
       storeSign(ctx.db, entry, { version: version + 1, userId: user.id, ts, insert: false });
       ctx.images.learnEntry(entry);
       addRevision(ctx.db, { reference: row.reference, version: version + 1, action: 'restore', entry, comment, userId: user.id, ts });
+      // a restored OTHER sign gets a number again
+      return renumberOthers(ctx.db, [otherLetter(row.reference)], { userId: user.id, ts }).get(row.reference) ?? row.reference;
     });
-    send(ctx, 200, fullSign(ctx, loadRow(ctx.db, ctx.params.ref)));
+    send(ctx, 200, fullSign(ctx, loadRow(ctx.db, ref)));
   });
 
   // History.
@@ -299,7 +304,8 @@ export function registerSignRoutes(router) {
       if (row.version !== version) throw conflict(row);
       const rev = ctx.db.prepare('SELECT data FROM revisions WHERE reference=? AND version=?').get(row.reference, target);
       if (!rev || rev.data == null) throw new ApiError(404, 'not_found', 'This revision has no content to revert to.');
-      const entry = checkedEntry(JSON.parse(rev.data));
+      // an older revision may carry a former number of the sign (OTHER signs are renumbered)
+      const entry = checkedEntry({ ...JSON.parse(rev.data), reference: row.reference });
       storeSign(ctx.db, entry, { version: version + 1, userId: user.id, ts, insert: false });
       ctx.images.learnEntry(entry);
       addRevision(ctx.db, { reference: row.reference, version: version + 1, action: 'revert', entry, comment, userId: user.id, ts });

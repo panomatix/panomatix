@@ -533,6 +533,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: max-content;
 .loc-card[disabled] { opacity: .5; cursor: not-allowed; }
 .loc-card.current { border-color: var(--un-blue); opacity: .8; }
 .loc-card img { width: 64px; height: 64px; object-fit: contain; }
+.design-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; margin-bottom: 12px; }
+.design-form label { display: flex; flex-direction: column; gap: 2px; }
+.merge-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 10px; }
+.merge-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.merge-head > div { flex: 1; min-width: 160px; }
+.merge-head img { width: 48px; height: 48px; object-fit: contain; }
+.merge-group select { max-width: 100%; }
 .loc-label { font-weight: 500; font-size: .85rem; color: var(--heading); }
 .loc-props, .loc-count { font-size: .72rem; color: var(--muted); }
 .ptiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
@@ -633,3 +640,14 @@ img[src^="/media/"], img[src^="/vienna-media/"] { background-color: var(--sign-b
 
 /* Note on the pages of signs outside the Convention */
 .banner.other-note { background: var(--surface-2); border-left: 3px solid var(--line-strong); font-size: .92rem; }
+
+/* variants of a national sign (several codes of one country) */
+.variants { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.variant { display: flex; align-items: center; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.variant.gone { opacity: .55; }
+.variant.gone code { text-decoration: line-through; }
+.variant-img { width: 56px; height: 56px; flex: none; display: flex; align-items: center; justify-content: center; }
+.variant-img img { max-width: 56px; max-height: 56px; object-fit: contain; }
+.variant-id { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.variant-actions { display: flex; gap: 4px; flex: none; }
+button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }

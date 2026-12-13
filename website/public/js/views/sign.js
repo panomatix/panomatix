@@ -5,11 +5,12 @@ import { can, countries, del, get, post, put, session, signPath, vocab } from '.
 import { add, confirmDialog, flag, fmtDate, h, signHref, toast } from '../dom.js';
 import { currentPath, navigate } from '../app.js';
 import { displayName } from './list.js';
-import { addUnit, codesOf, mainCode, openMoveDialog, openUnitEditor, openUnitInfo, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
+import { addUnit, codesOf, mainCode, openMoveDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
 import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
+import { isUnofficial, openAddDesignDialog, openDeleteDesignDialog, openMergeDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const DESIGN_PROPS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity', 'model', 'legacyModel'];
@@ -86,10 +87,11 @@ function openSignInfo(s, voc, { selectTab }) {
         const comment = await confirmDialog(t('Delete {ref}? It can be restored from its history.', { ref }), { input: true, placeholder: t('Reason') });
         if (comment === null) return;
         try {
-          await del(signPath(ref), { version: s.version, comment });
+          // a deleted OTHER sign is renamed (OTHER:A-deleted-N) and leaves the numbering
+          const r = await del(signPath(ref), { version: s.version, comment });
           toast(t('Sign deleted.'));
           close();
-          navigate(signHref(ref));
+          navigate(signHref(r.reference ?? ref));
         } catch (err) { toast(err.message, 'error'); }
       },
     }, t('Delete')) : null,
@@ -97,10 +99,10 @@ function openSignInfo(s, voc, { selectTab }) {
       type: 'button',
       onclick: async () => {
         try {
-          await post(`${signPath(ref)}/restore`, { version: s.version });
+          const r = await post(`${signPath(ref)}/restore`, { version: s.version });
           toast(t('Sign restored.'));
           close();
-          navigate(signHref(ref));
+          navigate(signHref(r.reference ?? ref));
         } catch (err) { toast(err.message, 'error'); }
       },
     }, t('Restore')) : null);
@@ -171,7 +173,9 @@ function unitTile(ctx, loc, where, jurKey, jur, fallbackProps) {
       h('code', { title: code }, code || '—'),
       h('span.tile-country', {}, flag(jur.countryCode, { title: jur.countryCode.toUpperCase() }), ' ', pretty(jurKey)),
       h('span.tile-badges', {},
-        others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, `+${others}`) : null,
+        others > 0 && editable
+          ? h('button.badge.linkish', { type: 'button', title: `${codesOf(jur).join(', ')} — ${t('Order or delete the variants')}`, onclick: () => openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')) }, `+${others}`)
+          : others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, `+${others}`) : null,
         panels ? h('span.badge', { title: t('{n} additional panel(s)', { n: panels }) }, `▭ ${panels}`) : null,
         jur.leftHandTrafficVariant ? h('span.badge', { title: t('left-hand traffic') }, 'LHT') : null),
       parameterLine(jur.parameters)),
@@ -181,6 +185,7 @@ function unitTile(ctx, loc, where, jurKey, jur, fallbackProps) {
         onclick: () => openUnitInfo({
           reference: ctx.ref, jurKey, jur, images: ctx.images, where,
           actions: editable ? [
+            others > 0 ? h('button.btn', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Variants ({n})', { n: others + 1 })) : null,
             h('button.btn', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openMoveDialog(ctx.ref, loc, jurKey, { onMoved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Move')),
             h('button.btn.primary', { type: 'button', onclick: (e) => { e.target.closest('dialog').close(); e.target.closest('dialog').remove(); openUnitEditor(ctx.ref, loc, jurKey, { onSaved: reload }).catch((err) => toast(err.message, 'error')); } }, t('Edit')),
           ] : null,
@@ -293,12 +298,17 @@ function designPanel(ctx, d, i) {
         ? official.map((im) => h('img', { src: im.url, alt: im.name, title: t('Official model (Vienna Convention)') }))
         : h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') })) : null,
       h('div', {},
-        h('h3', {}, t('Design {n}', { n: i + 1 })),
+        h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.ref, d) ? h('span.badge.warn', { title: t('No version of the Convention draws this design: some countries use it.') }, t('unofficial')) : null),
         h('div.chips', {}, DESIGN_PROPS.filter((p) => d[p] !== undefined && d[p] !== null && d[p] !== 'none').map((p) => h('span.chip', { title: p }, `${p.replace(/_/g, ' ')}: ${d[p]}`))),
         h('p.small.muted', {},
           t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—',
           d.mirrored ? ` · ${t('mirrored')}` : ''),
         wikidataOf(ctx, 'd', i),
+        // designs drawn by the Convention: moderators only
+        ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator')) ? h('button.btn.small.danger', {
+          type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
+          onclick: () => openDeleteDesignDialog(ctx.sign, i),
+        }, icon('trash'), t('Delete the design')) : null,
         d.notes?.length ? h('ul.notes', {}, d.notes.map((n) => h('li', {}, n))) : null)),
     tilesGrid(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), d.jurisdictions, d),
   ];
@@ -369,7 +379,7 @@ export async function viewSign(ref) {
   const heroImg = h('img.hero-img', { src: hero, alt: displayName(d.name) || ref, title: displayName(d.name) });
 
   const designItems = designs.map((x, i) => ({
-    key: `d${i}`, label: t('Design {n}', { n: i + 1 }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
+    key: `d${i}`, label: isUnofficial(ref, x) ? `${t('Design {n}', { n: i + 1 })} · ${t('unofficial')}` : t('Design {n}', { n: i + 1 }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
     image: ctx.official.find((im) => im.designs.includes(i))?.url ?? firstImage(x.jurisdictions, s.images),
     render: () => designPanel(ctx, x, i),
   }));
@@ -391,9 +401,19 @@ export async function viewSign(ref) {
         h('code.ref.big', {}, ref),
         wikidataOf(ctx),
         officialStrip(ctx, heroImg),
-        h('button.btn.primary', { type: 'button', onclick: () => openSignInfo(s, voc, { selectTab }) }, icon('info'), t('More information')))),
+        h('div.row', {},
+          h('button.btn.primary', { type: 'button', onclick: () => openSignInfo(s, voc, { selectTab }) }, icon('info'), t('More information')),
+          ref.startsWith('OTHER:') && ctx.editable && can('moderator') ? h('button.btn', {
+            type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
+            onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
+          }, icon('move'), t('Merge into another sign')) : null))),
     h('section.sign-section', {},
-      h('h2', {}, t('Designs ({n})', { n: designs.length })),
+      h('div.row.between', {},
+        h('h2', {}, t('Designs ({n})', { n: designs.length })),
+        ctx.editable ? h('button.btn', {
+          type: 'button', title: t('A look some countries use that the Convention does not draw'),
+          onclick: () => openAddDesignDialog(s, voc).catch((err) => toast(err.message, 'error')),
+        }, icon('plus'), t('Add a design')) : null),
       tabs(ctx, designItems, { label: t('Designs'), empty: t('No design.') })),
     h('section.sign-section', {},
       h('h2', {}, t('Related signs ({n})', { n: relatedItems.length })),

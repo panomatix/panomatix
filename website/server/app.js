@@ -9,6 +9,7 @@ import { registerCountryRoutes } from './routes/countries.js';
 import { registerMetaRoutes } from './routes/meta.js';
 import { registerSignRoutes } from './routes/signs.js';
 import { registerUnitRoutes } from './routes/units.js';
+import { registerDesignRoutes } from './routes/designs.js';
 import { registerWikidataRoutes } from './routes/wikidata.js';
 import { ApiError, authenticate, enforceCsrf, paceApiClient } from './security.js';
 
@@ -27,6 +28,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerCompareRoutes(router);
   registerCountryRoutes(router);
   registerUnitRoutes(router);
+  registerDesignRoutes(router);
   registerWikidataRoutes(router);
   registerImageRoutes(router);
   registerViennaMediaRoute(router);

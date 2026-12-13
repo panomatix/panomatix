@@ -102,7 +102,8 @@ CREATE TABLE IF NOT EXISTS backups (
   last_user_id     INTEGER NOT NULL,
   revisions        INTEGER NOT NULL DEFAULT 0,
   images           INTEGER NOT NULL DEFAULT 0,
-  users            INTEGER NOT NULL DEFAULT 0
+  users            INTEGER NOT NULL DEFAULT 0,
+  last_renumber_id INTEGER NOT NULL DEFAULT 0
 );
 
 -- Pictures fetched from Wikimedia Commons for national signs that had none (see fetch-images.js).
@@ -118,6 +119,16 @@ CREATE TABLE IF NOT EXISTS image_fetches (
 CREATE TABLE IF NOT EXISTS jobs (
   name        TEXT PRIMARY KEY,
   last_run_at INTEGER NOT NULL
+);
+
+-- Renumberings of the OTHER signs (see renumber.js): replayed by the restore after the revision they follow.
+CREATE TABLE IF NOT EXISTS renumberings (
+  id                INTEGER PRIMARY KEY,
+  after_revision_id INTEGER NOT NULL,
+  letters           TEXT NOT NULL,
+  moved             INTEGER NOT NULL DEFAULT 0,
+  user_id           INTEGER REFERENCES users(id),
+  created_at        INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS rate_events (
@@ -146,6 +157,8 @@ function migrate(db) {
     // Accounts created before email confirmation existed are trusted as they are.
     db.exec('UPDATE users SET email_verified_at = created_at');
   }
+  const backupCols = new Set(db.prepare('PRAGMA table_info(backups)').all().map((c) => c.name));
+  if (!backupCols.has('last_renumber_id')) db.exec('ALTER TABLE backups ADD COLUMN last_renumber_id INTEGER NOT NULL DEFAULT 0');
   const signCols = new Set(db.prepare('PRAGMA table_info(signs)').all().map((c) => c.name));
   if (!signCols.has('country_count')) {
     db.exec('ALTER TABLE signs ADD COLUMN country_count INTEGER NOT NULL DEFAULT 0');

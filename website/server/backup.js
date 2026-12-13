@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { now, storeSign, transaction } from './db.js';
+import { renumberOthers } from './renumber.js';
 
 const FORMAT = 'panomatix-changes';
 
@@ -15,16 +16,18 @@ const USER_COLS = 'id, email, display_name, role, is_active, created_at, email_v
  *  file is null when nothing changed (the run is still recorded, so the next one starts from here). */
 export function runBackup(db, config) {
   const last = db.prepare('SELECT * FROM backups ORDER BY id DESC LIMIT 1').get()
-    ?? { last_revision_id: 0, last_image_id: 0, last_user_id: 0 };
+    ?? { last_revision_id: 0, last_image_id: 0, last_user_id: 0, last_renumber_id: 0 };
   const top = {
     revision: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM revisions').get().n,
     image: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM images').get().n,
     user: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM users').get().n,
+    renumber: db.prepare('SELECT COALESCE(MAX(id), 0) AS n FROM renumberings').get().n,
   };
   // Imports come from full_database.json, which git already keeps.
   const revisions = db.prepare(
     "SELECT * FROM revisions WHERE id > ? AND id <= ? AND action <> 'import' ORDER BY id",
   ).all(last.last_revision_id, top.revision).map((r) => ({ ...r, data: r.data == null ? null : JSON.parse(r.data) }));
+  const renumberings = db.prepare('SELECT * FROM renumberings WHERE id > ? AND id <= ? ORDER BY id').all(last.last_renumber_id ?? 0, top.renumber);
   const images = [];
   for (const im of db.prepare('SELECT * FROM images WHERE id > ? AND id <= ? ORDER BY id').all(last.last_image_id, top.image)) {
     const file = path.join(config.imagesDir, im.path);
@@ -36,17 +39,17 @@ export function runBackup(db, config) {
 
   const ts = now();
   let file = null;
-  if (revisions.length || images.length || users.length) {
+  if (revisions.length || images.length || users.length || renumberings.length) {
     fs.mkdirSync(config.backupDir, { recursive: true });
     const stamp = new Date(ts * 1000).toISOString().replace(/[:]/g, '-').replace(/\.\d+Z$/, 'Z');
     // The revision number keeps two backups of the same second apart and in order.
     file = path.join(config.backupDir, `panomatix-changes-${stamp}-r${String(top.revision).padStart(10, '0')}.json.gz`);
-    const payload = { format: FORMAT, version: 1, created_at: ts, since: last.created_at ?? null, revisions, images, users };
+    const payload = { format: FORMAT, version: 1, created_at: ts, since: last.created_at ?? null, revisions, renumberings, images, users };
     fs.writeFileSync(`${file}.tmp`, zlib.gzipSync(JSON.stringify(payload), { level: 9 }));
     fs.renameSync(`${file}.tmp`, file);
   }
-  db.prepare('INSERT INTO backups (file, created_at, last_revision_id, last_image_id, last_user_id, revisions, images, users) VALUES (?,?,?,?,?,?,?,?)')
-    .run(file && path.basename(file), ts, top.revision, top.image, top.user, revisions.length, images.length, users.length);
+  db.prepare('INSERT INTO backups (file, created_at, last_revision_id, last_image_id, last_user_id, last_renumber_id, revisions, images, users) VALUES (?,?,?,?,?,?,?,?,?)')
+    .run(file && path.basename(file), ts, top.revision, top.image, top.user, top.renumber, revisions.length, images.length, users.length);
   return { file, revisions: revisions.length, images: images.length, users: users.length };
 }
 
@@ -79,7 +82,13 @@ export function restoreBackups(db, config, files) {
         userId.set(u.id, row.id);
       }
       const author = (id) => (id == null ? null : userId.get(id) ?? null);
+      // renumberings of the OTHER signs, each replayed right after the revision it followed
+      const pending = [...(payload.renumberings ?? [])].sort((a, b) => a.after_revision_id - b.after_revision_id || a.id - b.id);
+      const renumberUpTo = (id) => {
+        while (pending.length && pending[0].after_revision_id <= id) renumberOthers(db, pending.shift().letters.split(','), { record: false });
+      };
       for (const r of payload.revisions) {
+        renumberUpTo(r.id - 1);
         const added = db.prepare(
           'INSERT OR IGNORE INTO revisions (reference, version, action, data, comment, user_id, created_at) VALUES (?,?,?,?,?,?,?)',
         ).run(r.reference, r.version, r.action, r.data == null ? null : JSON.stringify(r.data), r.comment, author(r.user_id), r.created_at);
@@ -91,6 +100,7 @@ export function restoreBackups(db, config, files) {
         if (!entry) continue;
         storeSign(db, entry, { version: r.version, userId: author(r.user_id), ts: r.created_at, deleted: r.action === 'delete', insert: !cur });
       }
+      renumberUpTo(Infinity);
       for (const im of payload.images) {
         const target = path.resolve(config.imagesDir, im.path);
         if (!target.startsWith(path.resolve(config.imagesDir) + path.sep)) continue;

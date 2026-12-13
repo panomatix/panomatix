@@ -11,6 +11,9 @@
 //   node server/cli.js prune-designs [--dry-run]   remove the designs of OTHER signs that hold no country
 //   node server/cli.js apply-changeset <changeset.json> [--approved=approved.json] [--dry-run]
 //        apply the proposals of tools/reclassify (the automatic ones, or those ticked in the review page)
+//   node server/cli.js renumber-others [--dry-run]  number the OTHER signs of each letter by their number of
+//        countries (OTHER:A1 = the most used); deleted ones become OTHER:A-deleted-N (the site does it by itself
+//        after each deletion, restoration or merge)
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -24,6 +27,7 @@ import { fetchMissingImages, missingImages } from './fetch-images.js';
 import { completeParameters } from './parameters.js';
 import { pruneEmptyDesigns } from './prune-designs.js';
 import { applyChangeset } from './changeset.js';
+import { renumberOthers } from './renumber.js';
 import { createApp } from './app.js';
 
 const config = loadConfig();
@@ -147,9 +151,18 @@ try {
     const approved = review?.approved ?? null;
     const dryRun = flags.has('--dry-run');
     const r = applyChangeset(openDatabase(config.database), changeset, { approved, overrides: review?.overrides, dryRun, log: (l) => console.log(l) });
-    console.log(`${dryRun ? 'Dry run: would apply' : 'Applied'} ${r.applied} proposals${approved ? ' (ticked in the review page)' : ' (automatic ones only)'}, ${r.skipped.length} skipped, ${r.deleted.length} OTHER signs merged away (${r.redirected} followed a sign merged earlier in the run).`);
+    console.log(`${dryRun ? 'Dry run: would apply' : 'Applied'} ${r.applied} proposals${approved ? ' (ticked in the review page)' : ' (automatic ones only)'}, ${r.skipped.length} skipped, ${r.deleted.length} OTHER signs merged away (${r.redirected} followed a sign merged earlier in the run), ${r.renumbered} OTHER signs renumbered.`);
+  } else if (cmd === 'renumber-others') {
+    const dryRun = flags.has('--dry-run');
+    const db = openDatabase(config.database);
+    db.exec('BEGIN IMMEDIATE');
+    const moves = renumberOthers(db, null, { record: !dryRun });
+    db.exec(dryRun ? 'ROLLBACK' : 'COMMIT');
+    const shown = [...moves].slice(0, 20).map(([a, b]) => `  ${a} → ${b}`);
+    console.log([...shown, moves.size > 20 ? `  … ${moves.size - 20} more` : null].filter(Boolean).join('\n'));
+    console.log(`${dryRun ? 'Dry run: would renumber' : 'Renumbered'} ${moves.size} OTHER signs.`);
   } else {
-    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run]');
+    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run] | renumber-others [--dry-run]');
     process.exit(cmd ? 1 : 0);
   }
 } catch (err) {

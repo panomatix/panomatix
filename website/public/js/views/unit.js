@@ -19,7 +19,7 @@ export const panelCount = (add) => Object.values(add ?? {}).reduce((n, slots) =>
 export const locLabel = (l) => (l.kind === 'design' ? t('Design {n}', { n: Number(l.loc.slice(1)) + 1 }) : `${t('Related sign')} · ${l.label}`);
 
 /** Generic modal; returns {dlg, close}. */
-function modal(cls, title, ...content) {
+export function modal(cls, title, ...content) {
   const dlg = h(`dialog.${cls}`, { 'aria-label': title });
   const close = () => { dlg.close(); dlg.remove(); };
   addTo(dlg, h('header.modal-head', {}, h('h2', {}, title), h('button.btn.close', { type: 'button', 'aria-label': t('Close'), onclick: close }, icon('close'))), ...content);
@@ -313,6 +313,85 @@ export async function removeUnit(reference, loc, jurKey) {
   return true;
 }
 
+// --- Variants: several codes of one country ------------------------------------------------------
+
+/**
+ * The codes (variants) of one country's national sign, in order: the first is the main one and gives the
+ * picture of the tile. Each can move up or down, become the main one, or be deleted (its OSM tag with it).
+ */
+export async function openVariantsDialog(reference, loc, jurKey, { onSaved } = {}) {
+  const view = await get(unitPath(reference, loc, jurKey));
+  if (!view.exists) throw new ApiError(404, 'not_found', t('No national sign here any more: reload the page.'));
+  const data = structuredClone(view.data);
+  const original = codesOf(data);
+  let order = [...original];
+  const removed = new Set();
+  const textOf = (code) => Object.entries(data.languages).filter(([, l]) => l.codes?.includes(code) && l.text).map(([lk, l]) => `${lk}: ${l.text}`).join(' · ');
+  const list = h('ol.variants');
+  const draw = () => {
+    const live = order.filter((c) => !removed.has(c));
+    list.replaceChildren(...order.map((code) => {
+      const gone = removed.has(code);
+      const i = live.indexOf(code);
+      const move = (delta) => {
+        const j = i + delta;
+        const a = order.indexOf(code);
+        const b = order.indexOf(live[j]);
+        [order[a], order[b]] = [order[b], order[a]];
+        draw();
+      };
+      return h('li', { class: `variant${gone ? ' gone' : ''}` },
+        h('span.variant-img', {}, view.images[code]?.[0] ? h('img', { src: view.images[code][0], alt: code, loading: 'lazy' }) : null),
+        h('span.variant-id', {},
+          h('code', {}, code),
+          !gone && i === 0 ? h('span.badge.ok', {}, t('main')) : null,
+          gone ? h('span.badge.warn', {}, t('will be deleted')) : null,
+          textOf(code) ? h('span.small.muted', {}, textOf(code)) : null),
+        h('span.variant-actions', {},
+          gone
+            ? h('button.btn.small', { type: 'button', onclick: () => { removed.delete(code); draw(); } }, t('Keep'))
+            : [
+              h('button.btn.small', { type: 'button', disabled: i === 0, title: t('Make it the main one'), onclick: () => { order = [code, ...order.filter((c) => c !== code)]; draw(); } }, '★'),
+              h('button.btn.small', { type: 'button', disabled: i === 0, 'aria-label': t('Up'), onclick: () => move(-1) }, '↑'),
+              h('button.btn.small', { type: 'button', disabled: i === live.length - 1, 'aria-label': t('Down'), onclick: () => move(1) }, '↓'),
+              h('button.btn.small.danger', {
+                type: 'button', disabled: live.length === 1, title: live.length === 1 ? t('The last code cannot go: remove the national sign instead.') : t('Delete this variant'),
+                onclick: () => { removed.add(code); draw(); },
+              }, icon('trash')),
+            ]));
+    }));
+  };
+  draw();
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const save = async () => {
+    const keep = order.filter((c) => !removed.has(c));
+    const rank = (c) => keep.indexOf(c);
+    for (const [lk, l] of Object.entries(data.languages)) {
+      l.codes = (l.codes ?? []).filter((c) => !removed.has(c)).sort((a, b) => rank(a) - rank(b));
+      if (!l.codes.length) { toast(t('The language {lang} would be left without a code: keep one of its codes.', { lang: lk }), 'error'); return; }
+      l.code = l.codes[0];
+    }
+    // OSM tags of deleted variants go; the others follow the new order
+    const tagOf = (c) => osmFor(c);
+    const tags = (data.osm?.traffic_sign ?? []).filter((x) => ![...removed].some((c) => tagOf(c) === x));
+    const tagRank = (x) => { const k = keep.findIndex((c) => tagOf(c) === x); return k < 0 ? keep.length : k; };
+    if (data.osm) data.osm.traffic_sign = tags.sort((a, b) => tagRank(a) - tagRank(b));
+    if (JSON.stringify(keep) === JSON.stringify(original)) { close(); return; }
+    const auto = [removed.size ? `deleted ${[...removed].join(', ')}` : null, keep[0] !== original[0] ? `main code ${keep[0]}` : null,
+      !removed.size && keep[0] === original[0] ? 'variants reordered' : null].filter(Boolean).join('; ');
+    try {
+      await put(unitPath(reference, loc, jurKey), { version: view.version, data, comment: comment.value || `${pretty(jurKey)}: ${auto}` });
+      toast(t('Saved'));
+      close();
+      onSaved?.();
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Variants of {country}', { country: pretty(jurKey) }),
+    h('p.muted', {}, t('Several codes of the same country for this sign. The first one is the main code: its picture shows on the tile.')),
+    list,
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: save }, t('Save'))));
+}
+
 /**
  * Every national sign one country has under one sign (all designs and related signs, every code),
  * with the actions of each. Used by the comparison table when a cell holds several signs.
@@ -337,6 +416,7 @@ export async function openCountrySigns(reference, jurKey, { editable = false, on
         h('div.cs-actions', {},
           h('button.btn.small', { type: 'button', onclick: () => openUnitInfo({ reference, jurKey, jur, images: s.images, where: u.label }) }, icon('info'), t('Info')),
           editable ? [
+            codesOf(jur).length > 1 ? h('button.btn.small', { type: 'button', onclick: after(() => openVariantsDialog(reference, u.loc, jurKey, { onSaved: onChanged })) }, t('Variants ({n})', { n: codesOf(jur).length })) : null,
             h('button.btn.small', { type: 'button', onclick: after(() => openMoveDialog(reference, u.loc, jurKey, { onMoved: onChanged })) }, icon('move'), t('Move')),
             h('button.btn.small.primary', { type: 'button', onclick: after(() => openUnitEditor(reference, u.loc, jurKey, { onSaved: onChanged })) }, icon('edit'), t('Edit')),
             h('button.btn.small.danger', { type: 'button', onclick: after(async () => { if (await removeUnit(reference, u.loc, jurKey)) onChanged?.(); }) }, icon('trash'), t('Remove')),

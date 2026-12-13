@@ -30,7 +30,7 @@ function checkJurKey(jur) {
 }
 
 /** The object holding `jurisdictions` at a location, with the JSON path of its jurisdictions. */
-function container(entry, loc) {
+export function container(entry, loc) {
   const { kind, index } = parseLoc(loc);
   const list = kind === 'design' ? entry.officialSign?.designs ?? [] : entry.relatedSigns ?? [];
   const c = list[index];
@@ -41,7 +41,7 @@ function container(entry, loc) {
 }
 
 /** Picture of the first country (alphabetical, as on the sign page) that has one. */
-function firstImage(ctx, jurs) {
+export function firstImage(ctx, jurs) {
   const pretty = (k) => k.replace(/_/g, ' ');
   for (const [, jur] of Object.entries(jurs ?? {}).sort((x, y) => pretty(x[0]).localeCompare(pretty(y[0])))) {
     for (const lang of Object.values(jur.languages ?? {})) {
@@ -95,13 +95,13 @@ function unitView(ctx, row, loc, jur) {
   };
 }
 
-function loadRow(ctx, reference) {
+export function loadRow(ctx, reference) {
   const row = ctx.db.prepare('SELECT * FROM signs WHERE reference=?').get(reference);
   if (!row) throw new ApiError(404, 'not_found', `No sign ${reference}.`);
   return row;
 }
 
-function writable(row, version) {
+export function writable(row, version) {
   if (row.deleted) throw new ApiError(409, 'deleted', 'This sign was deleted; a moderator must restore it first.');
   if (version !== undefined && row.version !== version) {
     throw new ApiError(409, 'edit_conflict', 'Someone else changed this sign since you opened it. Reload it and apply your changes again.', { current_version: row.version });
@@ -140,7 +140,7 @@ function panelErrors(ctx, entry, data, path) {
   }
 }
 
-const cleanComment = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 500) : '');
+export const cleanComment = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 500) : '');
 
 export function registerUnitRoutes(router) {
   router.add('GET', '/api/v1/signs/:ref/units/:loc/:jur', (ctx) => {

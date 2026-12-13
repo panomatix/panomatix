@@ -1,0 +1,212 @@
+// Two dialogs of the sign page:
+//   "Add a design": an unofficial design (a look some countries use that the Convention does not draw),
+//   picked among the looks of the Convention signs of the same category or set by hand;
+//   "Merge into a Convention sign" (OTHER signs, moderators): each national sign goes to a design of the
+//   chosen sign, or to a new unofficial design with the look it has now, or stays.
+import { del, get, post, signPath } from '../api.js';
+import { confirmDialog, debounce, flag, h, signHref, toast } from '../dom.js';
+import { navigate } from '../app.js';
+import { t } from '../i18n.js';
+import { displayName } from './list.js';
+import { mainCode, modal, pretty } from './unit.js';
+
+const LABELS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity'];
+const LOOK = ['shape', 'background_color', 'border_color'];
+
+/** "triangle · white · border red · symbol black". */
+export function lookText(l) {
+  return [l.shape, l.background_color, l.border_color && t('border {c}', { c: l.border_color }), l.symbol_color && t('symbol {c}', { c: l.symbol_color }),
+    l.band && l.band !== 'none' ? `${l.band}${l.band_color ? ` (${l.band_color})` : ''}` : null,
+    l.prohibition_bar ? `${l.prohibition_bar}${l.bar_continuity ? ` (${l.bar_continuity})` : ''}` : null]
+    .filter(Boolean).map((x) => String(x).replace(/_/g, ' ')).join(' · ');
+}
+
+const sameLook = (a, b) => LOOK.every((k) => (a[k] ?? null) === (b[k] ?? null));
+
+/** A design no version of the Convention draws: on a Convention sign, it says so. */
+export const isUnofficial = (ref, d) => ref.startsWith('VIENNA') && !d.versions?.length;
+
+// --- Add a design ------------------------------------------------------------------------------
+
+export async function openAddDesignDialog(sign, voc) {
+  const ref = sign.data.reference;
+  const { items } = await get(`${signPath(ref)}/design-suggestions`);
+  const selects = Object.fromEntries(LABELS.map((k) => {
+    const values = k === 'band' ? voc.band : k === 'prohibition_bar' ? voc.prohibition_bar : k === 'bar_continuity' ? voc.bar_continuity : k === 'shape' ? voc.shape : voc.color;
+    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : String(v).replace(/_/g, ' '))));
+    sel.value = k === 'band' ? 'none' : '';
+    return [k, sel];
+  }));
+  const fillFrom = (labels) => { for (const k of LABELS) selects[k].value = labels[k] ?? (k === 'band' ? 'none' : ''); };
+  const cards = h('div.loc-grid', {}, items.map((s) => h('button.loc-card', {
+    type: 'button', title: s.signs.join(', '),
+    onclick: (e) => {
+      fillFrom(s.labels);
+      cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+    },
+  },
+  s.image ? h('img', { src: s.image, alt: '' }) : null,
+  h('span.loc-props', {}, lookText(s.labels)),
+  h('span.loc-count', {}, t('{n} Convention sign(s)', { n: s.count })))));
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const labels = Object.fromEntries(LABELS.map((k) => [k, selects[k].value || null]));
+    if (!labels.shape || !labels.background_color) { toast(t('Give at least the shape and the background colour.'), 'error'); return; }
+    try {
+      const r = await post(`${signPath(ref)}/designs`, { version: sign.version, labels, comment: comment.value });
+      toast(t('Design added. Add the countries that use it.'));
+      close();
+      navigate(`${signHref(ref)}?tab=${r.loc}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Add a design'),
+    h('p.muted', {}, t('An unofficial design: a look some countries use that the Convention does not draw. Add the countries afterwards.')),
+    items.length ? [h('h4', {}, t('Looks of the Convention signs of this category')), cards] : null,
+    h('h4', {}, t('Look')),
+    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, k.replace(/_/g, ' ')), selects[k]))),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Add the design'))));
+}
+
+// --- Merge an OTHER sign ------------------------------------------------------------------------
+
+/** Every place of a sign holding national signs: its designs, then its related signs. */
+function places(data) {
+  return [
+    ...(data.officialSign?.designs ?? []).map((c, i) => ({ loc: `d${i}`, c, label: t('Design {n}', { n: i + 1 }) })),
+    ...(data.relatedSigns ?? []).map((c, i) => ({ loc: `r${i}`, c, label: `${t('Related sign')} · ${displayName(c.name) || c.reference}` })),
+  ].filter((p) => Object.keys(p.c.jurisdictions ?? {}).length);
+}
+
+export async function openMergeDialog(sign, { imageOf }) {
+  const ref = sign.data.reference;
+  const letter = sign.data.category.split('-').at(-1);
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const body = h('div.merge-body');
+  const search = h('input', { type: 'search', list: 'pmx-merge-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off', value: /^[A-H]$/.test(letter) ? `VIENNA:${letter}-` : '' });
+  const dl = h('datalist', { id: 'pmx-merge-signs' });
+  const suggest = async () => {
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=20`);
+      dl.replaceChildren(...r.items.filter((it) => it.reference !== ref).map((it) => h('option', { value: it.reference }, displayName(it.name))));
+    } catch { /* best effort */ }
+  };
+  search.addEventListener('input', debounce(suggest, 250));
+
+  const show = async () => {
+    const into = search.value.trim();
+    if (!into || into === ref || into.endsWith('-')) return;
+    let target;
+    try { target = await get(signPath(into)); } catch (err) { body.replaceChildren(h('p.error', {}, err.message)); return; }
+    if (target.deleted) { body.replaceChildren(h('p.error', {}, t('This sign has been deleted. Moderators can restore it.'))); return; }
+    const designs = target.data.officialSign.designs;
+    const official = target.vienna_images ?? [];
+    const designImage = (d, i) => official.find((im) => im.designs.includes(i))?.url ?? imageOf(d.jurisdictions, target.images);
+    const optionLabel = (d, i) => `${t('Design {n}', { n: i + 1 })} — ${lookText(d)}${isUnofficial(into, d) ? ` (${t('unofficial')})` : ''}`;
+    const options = (look) => [
+      h('option', { value: '' }, t('Leave it here')),
+      designs.map((d, i) => h('option', { value: String(i) }, optionLabel(d, i))),
+      h('option', { value: 'new' }, t('New unofficial design ({look})', { look })),
+    ];
+    const rows = [];
+    const groups = places(sign.data).map((p) => {
+      const look = lookText(p.c);
+      const match = designs.findIndex((d) => sameLook(d, p.c));
+      const initial = match >= 0 ? String(match) : 'new';
+      const all = h('select', {}, options(look));
+      all.value = initial;
+      const mine = Object.entries(p.c.jurisdictions).sort((a, b) => pretty(a[0]).localeCompare(pretty(b[0]))).map(([jur, data]) => {
+        const sel = h('select', {}, options(look));
+        sel.value = initial;
+        rows.push({ loc: p.loc, jur, sel });
+        return h('tr', {},
+          h('td', {}, flag(data.countryCode), ' ', pretty(jur)),
+          h('td', {}, h('code', {}, mainCode(data) || '—')),
+          h('td', {}, sel));
+      });
+      all.addEventListener('change', () => rows.filter((r) => r.loc === p.loc).forEach((r) => { r.sel.value = all.value; }));
+      const img = imageOf(p.c.jurisdictions, sign.images);
+      return h('section.merge-group', {},
+        h('div.merge-head', {},
+          img ? h('img', { src: img, alt: '' }) : null,
+          h('div', {}, h('strong', {}, p.label), h('div.small.muted', {}, look)),
+          h('label.small', {}, t('All of them'), ' ', all)),
+        h('table.compact', {}, h('tbody', {}, mine)));
+    });
+    const submit = async () => {
+      const assignments = rows.filter((r) => r.sel.value !== '').map((r) => ({ loc: r.loc, jur: r.jur, design: r.sel.value === 'new' ? 'new' : Number(r.sel.value) }));
+      if (!assignments.length) { toast(t('Choose a design for at least one national sign.'), 'error'); return; }
+      const leaves = assignments.length === rows.length;
+      const ask = leaves
+        ? t('Move the {n} national signs to {into}? {ref} will then be empty and deleted (it can be restored from its history).', { n: assignments.length, into, ref })
+        : t('Move {n} of the {m} national signs to {into}?', { n: assignments.length, m: rows.length, into });
+      if (!(await confirmDialog(ask))) return;
+      try {
+        const r = await post(`${signPath(ref)}/merge`, { version: sign.version, into, into_version: target.version, assignments, comment: comment.value });
+        toast(r.deleted ? t('Merged: {ref} is deleted.', { ref }) : t('{n} national sign(s) moved.', { n: r.moved }));
+        close();
+        navigate(signHref(r.reference)); // the numbers of the OTHER signs may have changed
+      } catch (err) { toast(err.message, 'error'); }
+    };
+    body.replaceChildren(
+      h('p', {}, h('a', { href: signHref(into) }, h('code.ref', {}, into)), ' — ', displayName(target.data.name)),
+      h('div.loc-grid', {}, designs.map((d, i) => h('div.loc-card', {},
+        designImage(d, i) ? h('img', { src: designImage(d, i), alt: '' }) : null,
+        h('span.loc-label', {}, t('Design {n}', { n: i + 1 }), isUnofficial(into, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
+        h('span.loc-props', {}, lookText(d)),
+        h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))),
+      h('h4', {}, t('Where each national sign goes')),
+      ...groups,
+      h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
+  };
+  search.addEventListener('change', show);
+  const { close } = modal('dialog.wide', t('Merge {ref} into another sign', { ref }),
+    h('p.muted', {}, t('Choose the sign it is, then the design each country’s national sign belongs to. Codes, texts and panels move with them.')),
+    h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: show }, t('Show'))),
+    body);
+  if (search.value) suggest();
+}
+
+// --- Delete a design ------------------------------------------------------------------------------
+
+/** Remove design i of a sign: its national signs move to another design / related sign, or go with it. */
+export function openDeleteDesignDialog(sign, i) {
+  const ref = sign.data.reference;
+  const designs = sign.data.officialSign.designs;
+  const units = Object.entries(designs[i].jurisdictions ?? {});
+  const targets = [
+    ...designs.map((d, k) => ({ loc: `d${k}`, label: `${t('Design {n}', { n: k + 1 })} — ${lookText(d)}`, d })).filter((x) => x.loc !== `d${i}`),
+    ...(sign.data.relatedSigns ?? []).map((r, k) => ({ loc: `r${k}`, label: `${t('Related sign')} · ${displayName(r.name) || r.reference}` })),
+  ];
+  const same = targets.find((x) => x.d && sameLook(x.d, designs[i]));
+  const to = h('select', {}, targets.map((x) => h('option', { value: x.loc }, x.label)));
+  if (same) to.value = same.loc;
+  const choice = (value, label, checked) => h('label.row', {}, h('input', { type: 'radio', name: 'pmx-del-design', value, checked }), ' ', label);
+  const moveRadio = choice('move', t('Move them to'), Boolean(targets.length));
+  const deleteRadio = choice('delete', t('Delete them with the design'), !targets.length);
+  if (!targets.length) moveRadio.querySelector('input').disabled = true;
+  to.addEventListener('focus', () => { moveRadio.querySelector('input').checked = true; });
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const national = deleteRadio.querySelector('input').checked ? 'delete' : 'move';
+    if (units.length && national === 'delete'
+      && !(await confirmDialog(t('Delete design {n} and its {m} national sign(s)?', { n: i + 1, m: units.length })))) return;
+    try {
+      const r = await del(`${signPath(ref)}/designs/${i}`, { version: sign.version, national, to: to.value, comment: comment.value });
+      toast(t('Design deleted.'));
+      close();
+      // where the national signs went, counted after the removal
+      const dest = units.length && national === 'move' ? to.value : null;
+      const tab = dest?.startsWith('d') && Number(dest.slice(1)) > i ? `d${Number(dest.slice(1)) - 1}` : dest;
+      navigate(`${signHref(r.reference)}${tab ? `?tab=${tab}` : ''}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog', t('Delete design {n}', { n: i + 1 }),
+    h('p', {}, lookText(designs[i])),
+    units.length
+      ? [h('p', {}, t('This design holds {n} national sign(s): {list}', { n: units.length, list: units.map(([k]) => pretty(k)).join(', ') })),
+        h('div.stack', {}, h('div.row', {}, moveRadio, to), deleteRadio)]
+      : h('p.muted', {}, t('No country uses this design.')),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.danger', { type: 'button', onclick: submit }, t('Delete the design'))));
+}
