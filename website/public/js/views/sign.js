@@ -149,17 +149,19 @@ function openSignInfo(s, voc, { selectTab }) {
 
 /** The values a national sign shows (speed, width, weight…) with their unit: "50 · 60 · 80 km/h",
  *  "4–10 t" for a long list. Parameters without a known value are left out. */
-function parameterLine(parameters) {
+function parameterLine(parameters, hide = [], groupings = []) {
+  // the parameters of groupings.json are shown with their names ("Motorways"), not their values ("motorway")
+  const named = (key, v) => local(groupings.find((g) => g.parameter === key)?.values.find((x) => x.value === v)?.label) || v;
   const fmt = (v) => (typeof v === 'number' ? v.toLocaleString(lang) : v);
-  const parts = Object.entries(parameters ?? {}).filter(([key, p]) => p.values?.length && key !== 'road_class').map(([key, p]) => {
+  const parts = Object.entries(parameters ?? {}).filter(([key, p]) => p.values?.length && !hide.includes(key)).map(([key, p]) => {
     const nums = p.values.every((v) => typeof v === 'number');
-    const shown = nums && p.values.length > 3 ? `${fmt(Math.min(...p.values))}–${fmt(Math.max(...p.values))}` : p.values.map(fmt).join(' · ');
-    return h('span.param', { title: `${p.description ?? key}` }, shown, p.unit ? ` ${p.unit}` : '');
+    const shown = nums && p.values.length > 3 ? `${fmt(Math.min(...p.values))}–${fmt(Math.max(...p.values))}` : [...new Set(p.values)].map((v) => named(key, fmt(v))).join(' · ');
+    return h('span.param', { title: `${p.description ?? key}`, dataset: { key } }, shown, p.unit ? ` ${p.unit}` : '');
   });
   return parts.length ? h('span.tile-params', {}, parts) : null;
 }
 
-function unitTile(ctx, loc, where, jurKey, jur) {
+function unitTile(ctx, loc, where, jurKey, jur, { hide = [] } = {}) {
   const code = mainCode(jur);
   const img = codesOf(jur).map((c) => ctx.images[c]?.[0]).find(Boolean);
   const others = codesOf(jur).length - 1;
@@ -191,77 +193,73 @@ function unitTile(ctx, loc, where, jurKey, jur) {
           others > 0 ? h('span.badge', { title: codesOf(jur).join(', ') }, t('+{n} variant(s)', { n: others })) : null,
           panels ? h('span.badge', { title: t('{n} additional panel(s)', { n: panels }) }, `▭ ${panels}`) : null,
           jur.leftHandTrafficVariant ? h('span.badge', { title: t('left-hand traffic') }, 'LHT') : null),
-        parameterLine(jur.parameters))),
+        parameterLine(jur.parameters, hide, ctx.voc?.groupings ?? []))),
     editable ? h('div.tile-actions', {},
       h('button.btn.small', { type: 'button', title: t('Edit this national sign and its panels'), onclick: () => edit().catch(fail) }, icon('edit'), t('Edit'))) : null);
 }
 
-// --- national signs by road type (route number plates) --------------------------------------------
+// --- other groupings of the national signs (groupings.json: kind of road of route number plates…) ----
 
-/** Kinds of road shared by every country (parameter road_class), in the order they are shown. */
-const ROAD_CLASSES = {
-  motorway: 'Motorways', expressway: 'Expressways', national: 'National roads', regional: 'Regional roads',
-  local: 'Local roads', european: 'European routes', asian_highway: 'Asian Highways', ring: 'Ring roads', detour: 'Detours',
-};
-const ROAD_CLASS_ORDER = Object.keys(ROAD_CLASSES);
+/** A label of groupings.json in the language of the page ({en, fr, de, es}; English when missing). */
+const local = (label) => label?.[lang] ?? label?.en ?? '';
 
-/** Kinds of road of a national sign (road_class gives one per road_type prefix, in the same order). */
-const roadClassesOf = (jur) => [...new Set(jur.parameters?.road_class?.values ?? [])];
+/** The values of grouping g a national sign has (one or more; a value given twice counts once). */
+const groupValuesOf = (g, jur) => [...new Set(jur.parameters?.[g.parameter]?.values ?? [])].map(String);
 
-/** The road_type prefixes of a national sign that are of kind c ("A" of "A · N" for motorways). */
-function prefixesOfClass(jur, c) {
-  const kinds = jur.parameters?.road_class?.values ?? [];
-  const prefixes = jur.parameters?.road_type?.values ?? [];
-  return kinds.length === prefixes.length ? prefixes.filter((_, k) => kinds[k] === c) : prefixes;
+/** The values of g.pairedWith that go with value v (same position in both lists): "A" of "A · N" for motorway. */
+function pairedValues(g, jur, v) {
+  const mine = (jur.parameters?.[g.parameter]?.values ?? []).map(String);
+  const paired = jur.parameters?.[g.pairedWith]?.values ?? [];
+  return mine.length === paired.length ? paired.filter((_, k) => mine[k] === v) : paired;
 }
 
-/** True when the national signs of a sign say which kind of road they are for. */
-const hasRoadClasses = (designs) => designs.some((d) => Object.values(d.jurisdictions ?? {}).some((j) => roadClassesOf(j).length));
+/** The groupings of groupings.json some national sign of these designs has a value for. */
+const groupingsOf = (voc, designs) => (voc.groupings ?? []).filter((g) => designs.some((d) => Object.values(d.jurisdictions ?? {}).some((j) => groupValuesOf(g, j).length)));
 
-/** The national signs of every design, grouped by kind of road; one plate used for two kinds shows in both. */
-function roadTypeView(ctx, designs) {
+/** The national signs of every design, grouped by the values of grouping g; a sign with two values shows in both. */
+function groupingView(ctx, designs, g) {
   const groups = new Map();
   designs.forEach((d, i) => Object.entries(d.jurisdictions ?? {}).forEach(([jurKey, jur]) => {
-    const classes = roadClassesOf(jur).length ? roadClassesOf(jur) : ['unclassified'];
-    for (const c of classes) groups.set(c, [...(groups.get(c) ?? []), { i, jurKey, jur }]);
+    const values = groupValuesOf(g, jur).length ? groupValuesOf(g, jur) : [null];
+    for (const v of values) groups.set(v, [...(groups.get(v) ?? []), { i, jurKey, jur }]);
   }));
-  const rank = (c) => (c === 'unclassified' ? 1e3 : ROAD_CLASS_ORDER.includes(c) ? ROAD_CLASS_ORDER.indexOf(c) : 500);
-  return h('div.by-type', {}, [...groups].sort((a, b) => rank(a[0]) - rank(b[0])).map(([c, items]) => h('section.type-group', {},
-    h('h3', {}, c === 'unclassified' ? t('Kind of road not given') : t(ROAD_CLASSES[c] ?? c.replace(/_/g, ' ')), ' ', h('span.muted', {}, `(${items.length})`)),
+  const order = g.values.map((x) => x.value);
+  const rank = (v) => (v === null ? 1e6 : order.includes(v) ? order.indexOf(v) : 1e5);
+  const name = (v) => (v === null ? local(g.unknown) || t('Not given') : local(g.values.find((x) => x.value === v)?.label) || v.replace(/_/g, ' '));
+  return h('div.by-type', {}, [...groups].sort((a, b) => rank(a[0]) - rank(b[0]) || String(a[0]).localeCompare(String(b[0]))).map(([v, items]) => h('section.type-group', {},
+    h('h3', {}, name(v), ' ', h('span.muted', {}, `(${items.length})`)),
     h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || a.i - b.i).map(({ i, jurKey, jur }) => {
-      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur);
+      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur, { hide: [g.parameter] });
       tile.querySelector('.tile-badges')?.prepend(h('span.badge.design-badge', { title: lookText(designs[i]) }, t('Design {n}', { n: i + 1 })));
-      const shown = tile.querySelector('.tile-params .param'); // road_type: only the prefixes of this kind of road
-      if (shown && c !== 'unclassified') shown.textContent = prefixesOfClass(jur, c).join(' · ');
+      // the paired parameter: only its values that go with this group
+      const shown = g.pairedWith && v !== null ? tile.querySelector(`.tile-params .param[data-key="${g.pairedWith}"]`) : null;
+      if (shown) shown.textContent = pairedValues(g, jur, v).join(' · ');
       return tile;
     })))));
 }
 
-/** For signs whose national signs give their kind of road: a switch between the designs and the kinds of road. */
+/** Tabs above the national signs: one per grouping of groupings.json the sign uses, then "By design". */
 function designsOrTypes(ctx, designs, byDesign) {
-  if (!hasRoadClasses(designs)) return byDesign;
-  const byType = roadTypeView(ctx, designs);
-  let mode = 'type';
-  try { mode = localStorage.getItem('pmx_group') === 'design' ? 'design' : 'type'; } catch { /* default */ }
+  const groupings = groupingsOf(ctx.voc, designs);
+  if (!groupings.length) return byDesign;
+  const views = new Map([...groupings.map((g) => [g.parameter, { label: local(g.label), view: groupingView(ctx, designs, g) }]),
+    ['design', { label: t('By design'), view: byDesign }]]);
+  let mode = groupings[0].parameter;
+  try { const saved = localStorage.getItem('pmx_group'); if (views.has(saved)) mode = saved; } catch { /* default */ }
   if (ctx.wanted?.startsWith('d')) mode = 'design'; // a link to one design (?tab=d2) shows it
-  const buttons = {
-    type: h('button', { type: 'button', role: 'tab' }, t('By kind of road')),
-    design: h('button', { type: 'button', role: 'tab' }, t('By design')),
-  };
+  const buttons = new Map([...views].map(([k, x]) => [k, h('button', { type: 'button', role: 'tab' }, x.label)]));
   const show = (m) => {
-    mode = m;
-    byType.hidden = m !== 'type';
-    byDesign.hidden = m !== 'design';
-    for (const [k, b] of Object.entries(buttons)) b.setAttribute('aria-selected', String(k === m));
+    for (const [k, x] of views) x.view.hidden = k !== m;
+    for (const [k, b] of buttons) b.setAttribute('aria-selected', String(k === m));
   };
-  for (const [k, b] of Object.entries(buttons)) {
+  for (const [k, b] of buttons) {
     b.addEventListener('click', () => {
       show(k);
       try { localStorage.setItem('pmx_group', k); } catch { /* not remembered */ }
     });
   }
   show(mode);
-  return h('div', {}, h('div.seg.group-switch', { role: 'tablist', 'aria-label': t('Group the national signs') }, buttons.type, buttons.design), byType, byDesign);
+  return h('div', {}, h('div.seg.group-switch', { role: 'tablist', 'aria-label': t('Group the national signs') }, [...buttons.values()]), [...views.values()].map((x) => x.view));
 }
 
 function tilesGrid(ctx, loc, where, jurs, props) {

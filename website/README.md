@@ -120,6 +120,31 @@ stay, even with no country). `npm run prune-designs [-- --dry-run]` removes thos
 OTHER pages describe the same sign, the one with the lowest number is the reference for its classification
 (the page says so): the others are grouped into it.
 
+## Grouping the national signs (groupings.json)
+
+A sign page lists its national signs design by design. [`groupings.json`](groupings.json) adds other ways to
+group them, as tabs above the designs ("By kind of road" / "By design"). A grouping reads a string parameter
+of the national signs; a sign page shows its tab as soon as one of its national signs has that parameter.
+
+```json
+{ "parameter": "road_class",
+  "pairedWith": "road_type",
+  "label":   { "en": "By kind of road", "fr": "Par type de route", "de": "…", "es": "…" },
+  "unknown": { "en": "Kind of road not given", "fr": "…" },
+  "values": [ { "value": "motorway", "label": { "en": "Motorways", "fr": "Autoroutes" } }, … ] }
+```
+
+- `values` gives the order of the groups and their names; a value that is not listed comes after them, under
+  its own name. A national sign with two values (`["motorway", "national"]`) shows in both groups.
+- `pairedWith` (optional): a parameter whose values go one by one with those of `parameter`, in the same order
+  (`road_type: ["A", "N"]` with `road_class: ["motorway", "national"]`); each group shows only its own ("A"
+  among motorways).
+- Labels: one per language of the site; English when one is missing.
+
+To group another kind of sign: give its national signs the parameter (sign editor → national sign →
+"Add a parameter", type `string`), then add a grouping with that parameter to `groupings.json` and deploy.
+The server checks the file when it starts.
+
 ## Missing pictures from Wikimedia
 
 Many national signs have no picture yet, but the database keeps the Wikimedia Commons link they were drawn from

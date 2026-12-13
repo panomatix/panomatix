@@ -1114,6 +1114,21 @@ describe('editing and merging designs', () => {
   });
 });
 
+describe('groupings of the national signs', () => {
+  test('groupings.json is served with the vocabularies: parameter, labels and ordered values', async () => {
+    const c = new Client();
+    const voc = (await c.req('GET', '/api/v1/meta/vocabularies')).data;
+    const road = voc.groupings.find((g) => g.parameter === 'road_class');
+    assert.ok(road, JSON.stringify(voc.groupings));
+    assert.equal(road.pairedWith, 'road_type');
+    assert.equal(road.values[0].value, 'motorway');
+    for (const g of voc.groupings) {
+      assert.ok(g.label.en);
+      for (const v of g.values) assert.ok(v.label.en, `${g.parameter}.${v.value}`);
+    }
+  });
+});
+
 describe('designs keep every national sign when merged or moved', () => {
   test('merging keeps codes, texts, parameters and panels of both; a design moves to another sign or to a new one', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));

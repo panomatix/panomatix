@@ -7,6 +7,20 @@ import path from 'node:path';
 import { WEBSITE_DIR } from './config.js';
 
 export const SCHEMA = JSON.parse(fs.readFileSync(path.join(WEBSITE_DIR, 'sign.schema.json'), 'utf8'));
+
+/** Ways to group the national signs of a sign page besides its designs (groupings.json: see its description). */
+export const GROUPINGS = loadGroupings(path.join(WEBSITE_DIR, 'groupings.json'));
+
+function loadGroupings(file) {
+  if (!fs.existsSync(file)) return [];
+  const { groupings = [] } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const g of groupings) {
+    const ok = /^[a-z][a-z0-9_]{0,40}$/.test(g.parameter ?? '') && (!g.pairedWith || /^[a-z][a-z0-9_]{0,40}$/.test(g.pairedWith))
+      && g.label?.en && Array.isArray(g.values) && g.values.every((v) => typeof v.value === 'string' && v.label?.en);
+    if (!ok) throw new Error(`groupings.json: grouping "${g.parameter}" needs a parameter name, label.en and values [{value, label.en}].`);
+  }
+  return groupings;
+}
 export const PANEL_POSITIONS = ['top', 'bottom', 'left', 'right'];
 export const CATEGORY_NAMES = {
   A: 'Danger warning signs',
@@ -179,6 +193,7 @@ export function vocabularies() {
   const d = SCHEMA.$defs;
   const design = d.design.properties;
   return {
+    groupings: GROUPINGS,
     shape: d.shape.enum,
     color: d.color.enum,
     band: design.band.enum,
