@@ -5,7 +5,7 @@ import { can, countries, del, get, post, put, session, signPath, vocab } from '.
 import { add, confirmDialog, flag, fmtDate, h, signHref, toast } from '../dom.js';
 import { currentPath, navigate } from '../app.js';
 import { displayName } from './list.js';
-import { addUnit, codesOf, mainCode, openMoveDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
+import { addUnit, codesOf, mainCode, openMoveDialog, openMoveManyDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
 import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
@@ -179,7 +179,8 @@ function unitTile(ctx, loc, where, jurKey, jur) {
       h('button.btn.primary', { type: 'button', onclick: then(edit) }, icon('edit'), t('Edit')),
     ] : null,
   });
-  return h('article.tile', { dataset: { search: `${jurKey} ${jur.countryCode} ${codesOf(jur).join(' ')} ${Object.values(jur.languages ?? {}).map((l) => l.text ?? '').join(' ')}`.toLowerCase() } },
+  return h('article.tile', { dataset: { jur: jurKey, search: `${jurKey} ${jur.countryCode} ${codesOf(jur).join(' ')} ${Object.values(jur.languages ?? {}).map((l) => l.text ?? '').join(' ')}`.toLowerCase() } },
+    editable ? h('span.tile-check', { 'aria-hidden': 'true' }, icon('check')) : null,
     // the whole card opens the national sign (details and every action)
     h('button.tile-main', { type: 'button', title: t('Details and actions'), onclick: info },
       h('span.tile-img', {}, img ? signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)) : h('span.noimg', {}, t('no image'))),
@@ -208,8 +209,48 @@ function tilesGrid(ctx, loc, where, jurs, props) {
     const q = filter.value.trim().toLowerCase();
     grid.querySelectorAll('article.tile').forEach((el) => { el.hidden = Boolean(q) && !el.dataset.search.includes(q); });
   });
+  // selection mode: a click on a card ticks it; then move every ticked country at once
+  const picked = new Set();
+  const count = h('strong', {});
+  const moveBtn = h('button.btn.primary', {
+    type: 'button',
+    onclick: () => openMoveManyDialog(ctx.ref, loc, [...picked], { onMoved: () => navigate(`#${currentPath()}`) }).catch((err) => toast(err.message, 'error')),
+  }, icon('move'), t('Move'));
+  const tiles = () => [...grid.querySelectorAll('article.tile')];
+  const sync = () => {
+    tiles().forEach((el) => el.classList.toggle('picked', picked.has(el.dataset.jur)));
+    count.textContent = t('{n} selected', { n: picked.size });
+    moveBtn.disabled = !picked.size;
+  };
+  const bar = h('div.select-bar', { hidden: true },
+    count,
+    h('button.btn.small', { type: 'button', onclick: () => { tiles().filter((el) => !el.hidden).forEach((el) => picked.add(el.dataset.jur)); sync(); } }, t('Select all')),
+    h('button.btn.small', { type: 'button', onclick: () => { picked.clear(); sync(); } }, t('Clear')),
+    h('span.grow'),
+    moveBtn);
+  const selectBtn = ctx.editable && entries.length > 1 ? h('button.btn.small', { type: 'button', 'aria-pressed': 'false', title: t('Tick several countries to move them together') }, icon('check'), t('Select')) : null;
+  selectBtn?.addEventListener('click', () => {
+    const on = !grid.classList.contains('selecting');
+    grid.classList.toggle('selecting', on);
+    selectBtn.setAttribute('aria-pressed', String(on));
+    selectBtn.replaceChildren(icon('check'), on ? t('Done') : t('Select'));
+    bar.hidden = !on;
+    if (!on) picked.clear();
+    sync();
+  });
+  grid.addEventListener('click', (e) => {
+    if (!grid.classList.contains('selecting')) return;
+    const tile = e.target.closest('article.tile');
+    if (!tile) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const k = tile.dataset.jur;
+    if (picked.has(k)) picked.delete(k); else picked.add(k);
+    sync();
+  }, true);
   return [
-    h('div.row.between.tiles-head', {}, h('h4', {}, t('National signs ({n})', { n: entries.length })), filter),
+    h('div.row.between.tiles-head', {}, h('h4', {}, t('National signs ({n})', { n: entries.length })), h('div.row', {}, selectBtn, filter)),
+    bar,
     entries.length || ctx.editable ? grid : h('p.muted.small', {}, t('No country uses this yet.')),
   ];
 }

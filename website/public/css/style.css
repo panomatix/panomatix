@@ -773,3 +773,18 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .im-badge.off { background: var(--muted); }
 .im-actions { display: flex; flex-direction: column; gap: 4px; }
 .im-actions .btn.small { width: 100%; justify-content: center; font-size: .78rem; padding: 2px 6px; }
+
+/* Several countries at once: selection mode on the national sign cards */
+.tile { position: relative; }
+.tile-check { display: none; position: absolute; top: 8px; left: 8px; z-index: 2; width: 22px; height: 22px; place-items: center; border: 2px solid var(--line-strong); background: var(--bg); color: transparent; pointer-events: none; }
+.tile-check svg { width: 16px; height: 16px; }
+.tiles.selecting .tile-check { display: grid; }
+.tiles.selecting article.tile { cursor: pointer; }
+.tiles.selecting article.tile .tile-actions, .tiles.selecting .tile-add { display: none; }
+.tiles.selecting article.tile.picked { outline: 3px solid var(--un-blue); outline-offset: -3px; }
+.tiles.selecting article.tile.picked .tile-check { background: var(--un-blue); border-color: var(--un-blue); color: #fff; }
+.select-bar { position: sticky; top: 64px; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; background: var(--un-blue-soft); border-left: 4px solid var(--un-blue); }
+.select-bar[hidden] { display: none; }
+.select-bar .grow { flex: 1; }
+.move-list { font-size: .9rem; padding: 8px 10px; border-left: 3px solid var(--un-blue); background: var(--un-blue-soft); max-height: 120px; overflow-y: auto; }
+.tiles-head .row { gap: 8px; flex-wrap: nowrap; }

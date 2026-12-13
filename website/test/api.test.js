@@ -1093,3 +1093,36 @@ describe('moving one variant', () => {
     db.prepare("DELETE FROM signs WHERE reference='OTHER:VV1'").run();
   });
 });
+
+describe('moving several countries', () => {
+  test('they move together in one edit; a country already there joins its sign; the emptied design goes', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const unit = (cc, code) => ({ ...structuredClone(d0.jurisdictions.austria), countryCode: cc, languages: { en: { code, codes: [code], text: null, description: null } }, osm: { traffic_sign: [code.toUpperCase()] } });
+    const e = { ...structuredClone(tpl), reference: 'OTHER:MM1', category: 'OTHER-B', relatedSigns: [], legacyReferences: [] };
+    e.officialSign.designs = [
+      { ...structuredClone(d0), versions: [], jurisdictions: { austria: unit('at', 'at:M1'), belgium: unit('be', 'be:M1'), chile: unit('cl', 'cl:M1') } },
+      { ...structuredClone(d0), versions: [], shape: 'square', jurisdictions: { belgium: unit('be', 'be:M2') } },
+    ];
+    normalizeEntry(e);
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const c = new Client();
+    await signUp(c, 'many@example.org', 'Many', 'many long password');
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AMM1/units/move', { version: 1, from: 'd0', jurs: [], to: { loc: 'd1' } })).status, 400);
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AMM1/units/move', { version: 1, from: 'd0', jurs: ['austria', 'nowhere'], to: { loc: 'd1' } })).status, 404);
+    let r = await c.req('POST', '/api/v1/signs/OTHER%3AMM1/units/move', { version: 1, from: 'd0', jurs: ['austria', 'belgium'], to: { loc: 'd1' } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual([r.data.moved, r.data.merged, r.data.version], [2, 1, 2]);
+    let s = (await sign(c, 'OTHER:MM1')).data.data;
+    assert.deepEqual(Object.keys(s.officialSign.designs[0].jurisdictions), ['chile']);
+    assert.deepEqual(s.officialSign.designs[1].jurisdictions.belgium.languages.en.codes, ['be:M2', 'be:M1']);
+    assert.ok(s.officialSign.designs[1].jurisdictions.austria);
+    // the last country leaves design 1: it is removed, the other one becomes design 1
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AMM1/units/move', { version: 2, from: 'd0', jurs: ['chile'], to: { loc: 'd1' } });
+    assert.equal(r.data.loc, 'd0');
+    s = (await sign(c, 'OTHER:MM1')).data.data;
+    assert.equal(s.officialSign.designs.length, 1);
+    assert.deepEqual(Object.keys(s.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium', 'chile']);
+    db.prepare("DELETE FROM signs WHERE reference='OTHER:MM1'").run();
+  });
+});

@@ -220,6 +220,56 @@ export function registerUnitRoutes(router) {
     send(ctx, 200, { reference: row.reference, version: row.version });
   });
 
+  // Several countries at once: {version, from: loc, jurs: [...], to: {reference, loc}, comment}. A country
+  // that already has a national sign there is merged into it (its codes become variants).
+  router.add('POST', '/api/v1/signs/:ref/units/move', async (ctx) => {
+    const user = requireUser(ctx);
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    const loc = body.from;
+    parseLoc(loc);
+    const jurs = Array.isArray(body.jurs) ? [...new Set(body.jurs)] : [];
+    if (!jurs.length || jurs.length > 500) throw new ApiError(400, 'invalid_selection', 'Select between 1 and 500 countries.');
+    jurs.forEach(checkJurKey);
+    const to = body.to ?? {};
+    const targetRef = typeof to.reference === 'string' && to.reference ? to.reference : ctx.params.ref;
+    parseLoc(to.loc);
+    if (targetRef === ctx.params.ref && to.loc === loc) throw new ApiError(400, 'same_location', 'The national signs are already there.');
+    const ts = now();
+    let result;
+    transaction(ctx.db, () => {
+      const row = loadRow(ctx, ctx.params.ref);
+      writable(row, body.version);
+      const entry = JSON.parse(row.data);
+      const from = container(entry, loc);
+      const same = targetRef === row.reference;
+      const tRow = same ? row : loadRow(ctx, targetRef);
+      if (!same) writable(tRow);
+      const tEntry = same ? entry : JSON.parse(tRow.data);
+      const dest = container(tEntry, to.loc);
+      const moved = [];
+      let merged = 0;
+      for (const jur of jurs) {
+        const data = from.c.jurisdictions[jur];
+        if (!data) throw new ApiError(404, 'not_found', `${jur} has no national sign there.`);
+        delete from.c.jurisdictions[jur];
+        if (place(dest.c, jur, data) !== 'added') merged += 1;
+        const key = dest.c.jurisdictions[jur] ? jur : Object.keys(dest.c.jurisdictions).find((k) => dest.c.jurisdictions[k].countryCode === data.countryCode);
+        panelErrors(ctx, tEntry, dest.c.jurisdictions[key], `${dest.path}.${key}`);
+        moved.push(Object.values(data.languages ?? {})[0]?.code ?? jur);
+      }
+      const pruned = pruneEmptyOtherDesigns(entry);
+      const destIndex = same && dest.kind === 'design' ? Number(shiftLoc(to.loc, pruned).slice(1)) : dest.index;
+      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${destIndex + 1}` : `related sign ${destIndex + 1}`}`;
+      const note = pruned.length ? ` (empty design ${pruned.map((i) => i + 1).join(', ')} removed)` : '';
+      const list = moved.length > 12 ? `${moved.slice(0, 12).join(', ')} and ${moved.length - 12} more` : moved.join(', ');
+      save(ctx, row, entry, { userId: user.id, ts, comment: (cleanComment(body.comment) || `${list}: moved to ${where}`) + note });
+      if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${list}: moved from ${row.reference}` });
+      result = { reference: targetRef, loc: same ? shiftLoc(to.loc, pruned) : to.loc, moved: moved.length, merged };
+    });
+    send(ctx, 200, { ...result, version: loadRow(ctx, ctx.params.ref).version });
+  });
+
   router.add('POST', '/api/v1/signs/:ref/units/:loc/:jur/move', async (ctx) => {
     const user = requireUser(ctx);
     const { jur, loc } = ctx.params;

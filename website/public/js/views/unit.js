@@ -132,6 +132,62 @@ function locationCard(l, { current, taken, joins = false, onPick }) {
   h('span.loc-count', {}, current ? t('current place') : taken ? t('already used by this country') : joins ? t('joins this country’s sign') : t('{n} countries', { n: l.countries.length })));
 }
 
+/** Move several countries' national signs at once, from design/related sign `loc` of `reference`. */
+export async function openMoveManyDialog(reference, loc, jurKeys, { onMoved } = {}) {
+  const view = await get(unitPath(reference, loc, jurKeys[0]));
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const names = jurKeys.map(pretty).sort((a, b) => a.localeCompare(b));
+  const move = async (targetRef, targetLoc, label) => {
+    if (!(await confirmDialog(t('Move {n} countries to {where}?', { n: jurKeys.length, where: label })))) return;
+    try {
+      const r = await post(`${signPath(reference)}/units/move`, { version: view.version, from: loc, jurs: jurKeys, to: { reference: targetRef, loc: targetLoc }, comment: comment.value });
+      toast(r.merged ? t('{n} moved; {m} joined the national sign their country already had there.', { n: r.moved, m: r.merged }) : t('{n} moved.', { n: r.moved }));
+      close();
+      onMoved?.(r);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const card = (ref, l, isHere) => {
+    const current = isHere && l.loc === loc;
+    const already = current ? 0 : jurKeys.filter((k) => l.countries.includes(k)).length;
+    return h('button', {
+      type: 'button', class: `loc-card${current ? ' current' : ''}`, disabled: current,
+      onclick: () => move(ref, l.loc, isHere ? locLabel(l) : `${ref} — ${locLabel(l)}`),
+      title: already ? t('{m} of them already have a national sign there: they join it', { m: already }) : '',
+    },
+    l.image ? h('img', { src: l.image, alt: '' }) : null,
+    h('span.loc-label', {}, locLabel(l)),
+    h('span.loc-props', {}, Object.values(l.props).join(' · ')),
+    h('span.loc-count', {}, current ? t('current place') : already ? t('{m} join their country’s sign', { m: already }) : t('{n} countries', { n: l.countries.length })));
+  };
+  const grid = (ref, locs, isHere) => h('div.loc-grid', {}, locs.map((l) => card(ref, l, isHere)));
+  const other = h('div.other-sign');
+  const search = h('input', { type: 'search', list: 'pmx-move-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
+  const dl = h('datalist', { id: 'pmx-move-signs' });
+  search.addEventListener('input', debounce(async () => {
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=15`);
+      dl.replaceChildren(...r.items.map((it) => h('option', { value: it.reference }, displayName(it.name))));
+    } catch { /* best effort */ }
+  }, 250));
+  const showOther = async () => {
+    const ref = search.value.trim();
+    if (!ref || ref === reference) return;
+    try {
+      const v = await get(unitPath(ref, 'd0', jurKeys[0]));
+      other.replaceChildren(h('p.small', {}, h('a', { href: signHref(ref) }, ref), ' — ', displayName(v.name)), grid(ref, v.locations, false));
+    } catch (err) { other.replaceChildren(h('p.small.error', {}, err.message)); }
+  };
+  search.addEventListener('change', showOther);
+  const { close } = modal('dialog.wide', t('Move {n} countries', { n: jurKeys.length }),
+    h('p.muted', {}, t('Their codes, texts and panels move with them. A country that already has a national sign at the destination joins it: its codes become variants.')),
+    h('p.move-list', {}, names.join(' · ')),
+    h('h4', {}, t('In this sign')), grid(reference, view.locations, true),
+    h('h4', {}, t('In another sign')), h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: showOther }, t('Show'))), other,
+    h('div.modal-foot', {}, comment));
+}
+
 /** Move a country's national sign; with `variant` (one of its codes), only that one moves. */
 export async function openMoveDialog(reference, loc, jurKey, { onMoved, variant = null } = {}) {
   const view = await get(unitPath(reference, loc, jurKey));
