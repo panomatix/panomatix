@@ -1736,3 +1736,17 @@ describe('signs outside the Convention gathered into a Convention sign', () => {
     storeSign(db, JSON.parse(before.data), { version: v + 1, userId: null, ts: now(), insert: false });
   });
 });
+
+describe('previous and next sign', () => {
+  test('a sign gives its neighbours in the catalogue, on the API and on its plain page', async () => {
+    const c = new Client();
+    const list = db.prepare("SELECT reference FROM signs WHERE deleted=0 AND reference LIKE 'VIENNA:%' ORDER BY sort_key").all().map((r) => r.reference);
+    assert.ok(list.length >= 2);
+    const get = async (ref) => (await c.req('GET', `/api/v1/signs/${encodeURIComponent(ref)}`)).data.neighbours;
+    assert.deepEqual(await get(list[0]), { previous: null, next: list[1] });
+    assert.deepEqual(await get(list.at(-1)), { previous: list.at(-2), next: null });
+    const html = await (await fetch(`${base}/fr/signs/${list[0]}`)).text();
+    assert.match(html, /rel="next"/);
+    assert.doesNotMatch(html, /rel="prev"/);
+  });
+});

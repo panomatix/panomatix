@@ -904,3 +904,8 @@ details.menu .menu-list button.danger, details.menu .menu-list button.danger sma
 .static-list img, .static-noimg { width: 48px; height: 48px; object-fit: contain; flex: none; background: var(--sign-bg); }
 .static-cats, .static-countries { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 24px; }
 .static-pager { margin-top: 24px; }
+
+/* previous / next sign, at the right of the breadcrumb */
+.crumbs-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.crumbs-row .crumbs { margin: 0; }
+.sign-arrows { display: flex; gap: 6px; flex: none; }

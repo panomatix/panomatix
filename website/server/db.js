@@ -258,6 +258,17 @@ export function countryCount(entry) {
  *  from the one most countries share to the least, ties by number. Use as "ORDER BY ${LIST_ORDER}". */
 export const LIST_ORDER = "substr(s.sort_key, 1, 1), CASE WHEN s.reference LIKE 'OTHER:%' THEN -s.country_count ELSE 0 END, s.sort_key";
 
+/** The signs before and after one, for the arrows of its page: among the signs of the same family (Convention or
+ *  outside it), category after category; outside the Convention, from the most shared one to the least. */
+export function signNeighbours(db, reference) {
+  const family = `${reference.slice(0, reference.indexOf(':'))}:%`;
+  const order = reference.startsWith('OTHER:') ? 'category, -country_count, sort_key' : 'sort_key';
+  const rows = db.prepare(`SELECT reference FROM signs WHERE deleted=0 AND reference LIKE ? ORDER BY ${order}`).all(family);
+  const i = rows.findIndex((r) => r.reference === reference);
+  const at = (k) => (i < 0 ? null : rows[k]?.reference ?? null);
+  return { previous: at(i - 1), next: at(i + 1) };
+}
+
 export function storeSign(db, entry, { version, userId, ts, deleted = false, insert }) {
   const ref = entry.reference;
   const data = JSON.stringify(entry);

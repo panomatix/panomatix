@@ -569,6 +569,18 @@ function missingAside(ctx, d, all) {
     list);
 }
 
+/** Arrows to the previous and the next sign of the catalogue; greyed out at its ends. */
+function neighbourArrows(n) {
+  if (!n?.previous && !n?.next) return null;
+  const arrow = (ref, name, label) => {
+    const text = ref ? `${label} (${ref})` : label;
+    return h('button.btn.small.icon-only', {
+      type: 'button', title: text, 'aria-label': text, disabled: !ref, onclick: () => navigate(signHref(ref)),
+    }, icon(name));
+  };
+  return h('div.sign-arrows', {}, arrow(n.previous, 'chevron-left', t('Previous sign')), arrow(n.next, 'chevron-right', t('Next sign')));
+}
+
 export async function viewSign(ref) {
   const [s, voc, allCountries] = await Promise.all([get(signPath(ref)), vocab(), countries()]);
   const d = s.data;
@@ -602,10 +614,12 @@ export async function viewSign(ref) {
         : t('Sign outside the Vienna Convention: used by some countries only.')) : null,
     editing ? h('div.banner.edit-banner', { role: 'status' }, icon('edit'), ' ', h('span', {}, t('Edit mode: the tools to change this sign are shown.')), h('span.grow'),
       h('button.btn.small', { type: 'button', onclick: toggleEdit }, icon('check'), t('Done'))) : null,
-    h('nav.crumbs', { 'aria-label': t('Breadcrumb') },
-      h('a', { href: '#/' }, t('Signs')), ' / ',
-      h('a', { href: `#/signs?${new URLSearchParams({ ...(ref.startsWith('OTHER:') ? { kind: 'other' } : {}), category: d.category })}` }, `${d.category.split('-').at(-1)} — ${t(voc.categoryNames[d.category.split('-').at(-1)] ?? d.category)}`), ' / ',
-      h('span', {}, ref)),
+    h('div.crumbs-row', {},
+      h('nav.crumbs', { 'aria-label': t('Breadcrumb') },
+        h('a', { href: '#/' }, t('Signs')), ' / ',
+        h('a', { href: `#/signs?${new URLSearchParams({ ...(ref.startsWith('OTHER:') ? { kind: 'other' } : {}), category: d.category })}` }, `${d.category.split('-').at(-1)} — ${t(voc.categoryNames[d.category.split('-').at(-1)] ?? d.category)}`), ' / ',
+        h('span', {}, ref)),
+      neighbourArrows(s.neighbours)),
     h('header.sign-hero', {},
       hero ? downloadable(heroImg, hero) : null,
       h('div.hero-id', {},

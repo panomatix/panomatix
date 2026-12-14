@@ -1,5 +1,5 @@
 // /api/v1/signs — read, search, create, edit (optimistic locking), delete/restore, history, revert, export.
-import { addRevision, iterCodes, LIST_ORDER, now, storeSign, transaction } from '../db.js';
+import { addRevision, iterCodes, LIST_ORDER, now, signNeighbours, storeSign, transaction } from '../db.js';
 import { imagesForEntry, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
@@ -173,7 +173,10 @@ export function registerSignRoutes(router) {
     send(ctx, 200, { total, page, per_page: perPage, items });
   });
 
-  router.add('GET', '/api/v1/signs/:ref', (ctx) => send(ctx, 200, fullSign(ctx, loadRow(ctx.db, ctx.params.ref))));
+  router.add('GET', '/api/v1/signs/:ref', (ctx) => {
+    const sign = fullSign(ctx, loadRow(ctx.db, ctx.params.ref));
+    send(ctx, 200, { ...sign, neighbours: signNeighbours(ctx.db, sign.reference) });
+  });
 
   // Create.
   router.add('POST', '/api/v1/signs', async (ctx) => {

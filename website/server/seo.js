@@ -3,6 +3,7 @@
 // The interactive site lives behind "#/" URLs, which search engines do not index.
 import { CATEGORY_NAMES } from './validation.js';
 import { mediaUrl } from './images.js';
+import { signNeighbours } from './db.js';
 import { Router, send } from './http.js';
 import { ApiError } from './security.js';
 
@@ -314,8 +315,11 @@ function signPage(ctx, lang, ref) {
         </tr>`).join('')}
       </tbody>
     </table></div>` : '';
+  const near = signNeighbours(ctx.db, ref);
+  const arrow = (other, rel, mark, label) => (other ? `<a class="btn small icon-only" href="${esc(signPath(lang, other))}" rel="${rel}" title="${esc(`${label} (${other})`)}" aria-label="${esc(`${label} (${other})`)}">${mark}</a>` : '');
   const body = `
-    ${crumbs(trail)}
+    <div class="crumbs-row">${crumbs(trail)}
+      <div class="sign-arrows">${arrow(near.previous, 'prev', '&#8249;', tr(lang, 'Previous'))}${arrow(near.next, 'next', '&#8250;', tr(lang, 'Next'))}</div></div>
     <article class="static-sign">
       <div class="static-hero">
         ${image ? `<img class="static-hero-img" src="${esc(image)}" alt="${esc(name)}" width="200" height="200">` : ''}
