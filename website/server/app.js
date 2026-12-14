@@ -27,6 +27,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   const images = new ImageIndex(config.imagesDir, knownCountryCodes(db));
   for (const { data } of db.prepare('SELECT data FROM signs WHERE deleted=0').iterate()) images.learnEntry(JSON.parse(data));
   images.loadChoices(db);
+  images.loadAttached(db);
   const vienna = new ViennaIndex(config.viennaImagesDir);
   const router = new Router();
   registerAuthRoutes(router);

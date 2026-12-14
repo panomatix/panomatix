@@ -80,6 +80,7 @@ export class ImageIndex {
     this.exact = new Map();
     this.loose = new Map();
     this.choices ??= new Map(); // code -> {hidden: Set of paths, main: path | null}
+    this.attached ??= new Map(); // code -> paths filed for it
     this.countryDirs = new Map();
     this.byFile = new Map();
     this.aliases = new Map();
@@ -94,10 +95,27 @@ export class ImageIndex {
     walk(this.root);
   }
 
+  /** A picture filed for a code (uploaded or taken from a link): it stays attached to that code, whatever
+   *  its file name can say of it. A code can have several pictures. */
+  attach(code, rel) {
+    const set = this.attached.get(code) ?? this.attached.set(code, new Set()).get(code);
+    set.add(rel);
+  }
+
+  loadAttached(db) {
+    this.attached = new Map();
+    for (const { code, path: rel } of db.prepare('SELECT code, path FROM images ORDER BY created_at, path').iterate()) {
+      if (fs.existsSync(path.join(this.root, rel))) this.attach(code, rel);
+    }
+  }
+
   /** Every picture found for a national code ("fr:B14", "ca-nb:3106"), hidden ones included, the main one first. */
   lookupAll(nationalCode) {
     let found = this.lookupByName(nationalCode);
-    if (!found.length) found = [...(this.aliases.get(nationalCode) ?? [])];
+    const own = this.attached.get(nationalCode) ?? new Set();
+    // a picture added to a code joins those it already had under another name, it does not replace them
+    if (found.every((p) => own.has(p))) found = [...new Set([...(this.aliases.get(nationalCode) ?? []), ...found])];
+    found = [...new Set([...found, ...own])];
     if (!found.length && this.stackParts(nationalCode)) found = [`${STACK_DIR}/${nationalCode}.svg`];
     const c = this.choices.get(nationalCode);
     if (c?.main && found.includes(c.main)) found = [c.main, ...found.filter((p) => p !== c.main)];
@@ -246,6 +264,7 @@ export async function storeImage({ db, images: idx }, { code, raw, sign, userId 
     rel, cc, code, crypto.createHash('sha256').update(data).digest('hex'), userId, now(),
   );
   idx.add(rel);
+  idx.attach(code, rel);
   return { rel, data };
 }
 

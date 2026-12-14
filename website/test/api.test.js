@@ -1489,6 +1489,13 @@ describe('pictures from a Wikipedia link', () => {
       r = await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Stop_sign.svg/120px-Stop_sign.svg.png' });
       assert.equal(r.status, 201, JSON.stringify(r.data));
       assert.deepEqual(asked, ['upload.wikimedia.org/wikipedia/commons/a/ab/Stop_sign.svg']);
+      // a thumbnail copied from a page today: it is served by thumb.wikimedia.org
+      asked.length = 0;
+      r = await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Stop_sign.svg/960px-Stop_sign.svg.png?utm_source=x' });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      assert.deepEqual(asked, ['upload.wikimedia.org/wikipedia/commons/a/ab/Stop_sign.svg']);
+      // every picture taken for the code stays attached to it
+      assert.ok(r.data.images.length >= 3, r.data.images.join(' '));
       // not an image, not Wikimedia, unknown code
       assert.equal((await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://fr.wikipedia.org/wiki/Fichier:Nothing.svg' })).data.error.code, 'not_an_image');
       assert.equal((await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://example.org/wiki/File:x.svg' })).data.error.code, 'invalid_url');

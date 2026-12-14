@@ -3,7 +3,8 @@
 //   https://fr.wikipedia.org/wiki/Fichier:France_road_sign_AB3a.svg      (file page, any language)
 //   https://fr.wikipedia.org/wiki/Some_article#/media/Fichier:Foo.svg     (image viewer of an article)
 //   https://commons.wikimedia.org/wiki/File:Foo.svg
-//   https://upload.wikimedia.org/wikipedia/commons/a/ab/Foo.svg           (the file itself, or one of its thumbnails)
+//   https://upload.wikimedia.org/wikipedia/commons/a/ab/Foo.svg           (the file itself, or one of its thumbnails,
+//                                                                          also on thumb.wikimedia.org)
 // The file page is looked up with the MediaWiki API of the link's wiki (it also finds files kept on Commons),
 // then the original file is downloaded from upload.wikimedia.org and goes through the same checks and
 // compression as an upload. Only Wikimedia hosts are contacted.
@@ -11,18 +12,18 @@ import { now } from '../db.js';
 import { readJson, send } from '../http.js';
 import { mediaUrl, storeImage } from '../images.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
-import { SlowDown, download, pngRendering } from '../fetch-images.js';
+import { FILE_HOSTS, SlowDown, download, pngRendering } from '../fetch-images.js';
 
 const CODE_RE = /^[a-z]{2}(-[a-z0-9]{1,3})?:\S{1,300}$/;
 const WIKI_HOST = /^([a-z0-9-]+\.)?(m\.)?(wikipedia\.org|wikimedia\.org)$/;
-const UPLOAD = 'upload.wikimedia.org';
+const UPLOAD = 'upload.wikimedia.org'; // the originals
 
 /** A Wikimedia link -> {direct: url} for a file on upload.wikimedia.org, or {api, title} to look the file up. */
 export function wikimediaFile(link) {
   let u;
   try { u = new URL(String(link).trim()); } catch { return null; }
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-  if (u.host === UPLOAD) {
+  if (FILE_HOSTS.includes(u.host)) {
     // a thumbnail (/thumb/a/ab/Foo.svg/120px-Foo.svg.png) -> the original (/a/ab/Foo.svg)
     const m = /^\/wikipedia\/([a-z0-9-]+)\/(?:thumb\/)?([0-9a-f])\/([0-9a-f]{2})\/([^/]+)/i.exec(u.pathname);
     return m ? { direct: `https://${UPLOAD}/wikipedia/${m[1]}/${m[2]}/${m[3]}/${m[4]}` } : null;
@@ -40,9 +41,9 @@ export function wikimediaFile(link) {
   return title ? { api: `https://${host}/w/api.php`, title } : null;
 }
 
-/** The URL of the original file a file page shows (a 2000 px rendering when the original is too heavy). */
+/** The URL of the original file a file page shows (a 1920 px rendering when the original is too heavy). */
 async function fileUrl({ api, title }, config) {
-  const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: '2000', titles: title, redirects: '1' });
+  const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', prop: 'imageinfo', iiprop: 'url|size|mime', iiurlwidth: '1920', titles: title, redirects: '1' });
   let res;
   try {
     res = await fetch(`${api}?${q}`, { headers: { 'User-Agent': `Panomatix/1.0 (+${config.publicUrl}; road sign pictures)`, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) });

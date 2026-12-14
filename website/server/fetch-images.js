@@ -9,13 +9,14 @@ import { now } from './db.js';
 import { ApiError } from './security.js';
 import { storeImage } from './images.js';
 
-const COMMONS_HOST = 'upload.wikimedia.org';
+// Originals are on upload.wikimedia.org; thumbnails now have their own host.
+export const FILE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const isCommons = (u) => {
   try {
     const url = new URL(u);
-    return url.protocol === 'https:' && url.host === COMMONS_HOST;
+    return url.protocol === 'https:' && FILE_HOSTS.includes(url.host);
   } catch {
     return false;
   }
@@ -24,7 +25,8 @@ const isCommons = (u) => {
 /** Commons' PNG rendering of an SVG file (used when the SVG itself is refused, e.g. it declares entities). */
 export function pngRendering(url) {
   const m = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/([a-z0-9-]+)\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+\.svg)$/i.exec(url);
-  return m ? `https://upload.wikimedia.org/wikipedia/${m[1]}/thumb/${m[2]}/${m[3]}/${m[4]}/1024px-${m[4]}.png` : null;
+  // Wikimedia only renders its standard widths: any other one is answered HTTP 400
+  return m ? `https://upload.wikimedia.org/wikipedia/${m[1]}/thumb/${m[2]}/${m[3]}/${m[4]}/960px-${m[4]}.png` : null;
 }
 
 export class SlowDown extends Error {}
@@ -36,7 +38,7 @@ export async function download(url, config) {
   });
   if (res.status === 429 || res.status === 503) throw new SlowDown(`HTTP ${res.status}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  if (res.redirected && new URL(res.url).host !== COMMONS_HOST) throw new Error('redirected away from Wikimedia');
+  if (res.redirected && !FILE_HOSTS.includes(new URL(res.url).host)) throw new Error('redirected away from Wikimedia');
   if (Number(res.headers.get('content-length') ?? 0) > config.maxImageBytes) throw new Error('file too large');
   const data = Buffer.from(await res.arrayBuffer());
   if (data.length > config.maxImageBytes) throw new Error('file too large');
