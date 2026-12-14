@@ -1,0 +1,5849 @@
+{
+    "AD": [
+        {
+            "prefix": "CG",
+            "class": "primary",
+            "examples": [
+                "CG-2",
+                "CG-3",
+                "CG-1",
+                "CG-4",
+                "CG-2a"
+            ]
+        },
+        {
+            "prefix": "CS",
+            "class": "secondary",
+            "examples": [
+                "CS-210",
+                "CS-310",
+                "CS-101",
+                "CS-130",
+                "CS-120"
+            ]
+        }
+    ],
+    "AE": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D72",
+                "D92",
+                "D86",
+                "D94",
+                "D63"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E11",
+                "E99",
+                "E55",
+                "E311",
+                "E89"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S30",
+                "S42",
+                "S142",
+                "S29",
+                "S18"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M7",
+                "M9",
+                "M100",
+                "M55"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q3",
+                "Q2",
+                "Q5",
+                "Q1",
+                "Q6"
+            ]
+        }
+    ],
+    "AF": [
+        {
+            "prefix": "NH",
+            "class": "unknown",
+            "examples": [
+                "NH0104",
+                "NH08",
+                "NH0101",
+                "NH0103",
+                "NH93"
+            ]
+        },
+        {
+            "prefix": "V",
+            "class": "unknown",
+            "examples": [
+                "V050302",
+                "V010220",
+                "V010511",
+                "V010227",
+                "V010222"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH7",
+                "AH76",
+                "AH77",
+                "AH66"
+            ]
+        },
+        {
+            "prefix": "NRV",
+            "class": "unknown",
+            "examples": [
+                "NRV16319",
+                "NRV320223",
+                "NRV190111",
+                "NRV320931",
+                "NRV090210"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D160701",
+                "D300401",
+                "D080701",
+                "D060401",
+                "D270703"
+            ]
+        },
+        {
+            "prefix": "РБ",
+            "class": "unknown",
+            "examples": [
+                "РБ06",
+                "РБ04",
+                "РБ09",
+                "РБ08",
+                "РБ11"
+            ]
+        }
+    ],
+    "AM": [
+        {
+            "prefix": "Տ",
+            "class": "unknown",
+            "examples": [
+                "Տ-6-57",
+                "Տ-2-13",
+                "Տ-10-2",
+                "Տ-1-77",
+                "Տ-3-26"
+            ]
+        },
+        {
+            "prefix": "Մ",
+            "class": "unknown",
+            "examples": [
+                "Մ-1",
+                "Մ-2",
+                "Մ-3",
+                "Մ-4",
+                "Մ-5"
+            ]
+        },
+        {
+            "prefix": "Հ",
+            "class": "unknown",
+            "examples": [
+                "Հ-3",
+                "Հ-58",
+                "Հ-7",
+                "Հ-8",
+                "Հ-61"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH82",
+                "AH81",
+                "AH83"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 117",
+                "E 691",
+                "E99",
+                "E 001",
+                "E 002"
+            ]
+        },
+        {
+            "prefix": "EVN",
+            "class": "unknown",
+            "examples": [
+                "EVN-1",
+                "EVN-2"
+            ]
+        }
+    ],
+    "AO": [
+        {
+            "prefix": "EN",
+            "class": "unknown",
+            "examples": [
+                "EN100",
+                "EN 100",
+                "EN230",
+                "EN120",
+                "EN280"
+            ]
+        },
+        {
+            "prefix": "NBE",
+            "class": "unknown",
+            "examples": [
+                "NBE 103-1",
+                "NBE 290-1",
+                "NBE 100-9-1",
+                "NBE 212.3-3",
+                "NBE 209.3-3"
+            ]
+        },
+        {
+            "prefix": "HLA",
+            "class": "unknown",
+            "examples": [
+                "HLA 290-1",
+                "HLA 104-1-2",
+                "HLA 125",
+                "HLA 206.3-3",
+                "HLA 104-1"
+            ]
+        },
+        {
+            "prefix": "VCE",
+            "class": "unknown",
+            "examples": [
+                "VCEL"
+            ]
+        },
+        {
+            "prefix": "CSU",
+            "class": "unknown",
+            "examples": [
+                "CSU 244-1",
+                "CSU 118.3-3",
+                "CSU 349",
+                "CSU 345-2",
+                "CSU 110-3-2"
+            ]
+        },
+        {
+            "prefix": "HBO",
+            "class": "unknown",
+            "examples": [
+                "HBO 349-2",
+                "HBO 339-2",
+                "HBO 343-1",
+                "HBO 209.3-3"
+            ]
+        }
+    ],
+    "AR": [
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R-1B",
+                "R-60",
+                "R-1A",
+                "R-81",
+                "R-7"
+            ]
+        },
+        {
+            "prefix": "RPS",
+            "class": "unknown",
+            "examples": [
+                "RPS271",
+                "RPS331",
+                "RPS253",
+                "RPS428",
+                "RPS207"
+            ]
+        },
+        {
+            "prefix": "GM",
+            "class": "unknown",
+            "examples": [
+                "GM-1",
+                "GM-2",
+                "GM-18",
+                "GM-1C",
+                "GM-1B"
+            ]
+        },
+        {
+            "prefix": "RPE",
+            "class": "unknown",
+            "examples": [
+                "RPE53",
+                "RPE57",
+                "RPE55",
+                "RPE54",
+                "RPE52"
+            ]
+        },
+        {
+            "prefix": "RNA",
+            "class": "unknown",
+            "examples": [
+                "RNA008",
+                "RNA001",
+                "RNA012",
+                "RNA007",
+                "RNA003"
+            ]
+        },
+        {
+            "prefix": "U",
+            "class": "unknown",
+            "examples": [
+                "U-C",
+                "U-5",
+                "U-34",
+                "U-16",
+                "U-1"
+            ]
+        }
+    ],
+    "AZ": [
+        {
+            "prefix": "Y",
+            "class": "unknown",
+            "examples": [
+                "Y01-02",
+                "Y41-04",
+                "Y55-36",
+                "Y40-19",
+                "Y65-16"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R49",
+                "R19",
+                "R28",
+                "R9",
+                "R36"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M1",
+                "M2",
+                "M4",
+                "M6",
+                "M3"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 119",
+                "E 002",
+                "E 60",
+                "E 99",
+                "E 117"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH8",
+                "AH5",
+                "AH82",
+                "AH83"
+            ]
+        }
+    ],
+    "BA": [
+        {
+            "prefix": "M-I",
+            "class": "unknown",
+            "examples": [
+                "M-I 101",
+                "M-I 108",
+                "M-I 114",
+                "M-I 115",
+                "M-I 109"
+            ]
+        },
+        {
+            "prefix": "R-I",
+            "class": "unknown",
+            "examples": [
+                "R-I 3105",
+                "R-I 2102",
+                "R-I 2109",
+                "R-I 5101",
+                "R-I 3103"
+            ]
+        },
+        {
+            "prefix": "R-II",
+            "class": "unknown",
+            "examples": [
+                "R-II 4501",
+                "R-II 2504",
+                "R-II 5501",
+                "R-II 3503",
+                "R-II 5515"
+            ]
+        },
+        {
+            "prefix": "M-II",
+            "class": "unknown",
+            "examples": [
+                "M-II 508",
+                "M-II 500",
+                "M-II 507",
+                "M-II 501",
+                "M-II 502"
+            ]
+        }
+    ],
+    "BD": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N5",
+                "N8",
+                "N2",
+                "N4"
+            ]
+        },
+        {
+            "prefix": "Z",
+            "class": "unknown",
+            "examples": [
+                "Z2834",
+                "Z1402",
+                "Z1006",
+                "Z5401",
+                "Z1811"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R250",
+                "R370",
+                "R140",
+                "R203",
+                "R141"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH2",
+                "AH1"
+            ]
+        }
+    ],
+    "BE": [
+        {
+            "prefix": "L",
+            "class": "unknown",
+            "examples": [
+                "L50A",
+                "L162",
+                "L27",
+                "L37",
+                "L25"
+            ]
+        }
+    ],
+    "BF": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N 4",
+                "N 15",
+                "N 1",
+                "N 14",
+                "N 10"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D9",
+                "D25",
+                "D39",
+                "D 40",
+                "D12"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R 21",
+                "R 1",
+                "R 28",
+                "R33",
+                "R 34"
+            ]
+        }
+    ],
+    "BG": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 79",
+                "E 85",
+                "E 772",
+                "E 80",
+                "E 87"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A 2",
+                "A 1",
+                "A 3",
+                "A 6",
+                "A 4"
+            ]
+        },
+        {
+            "prefix": "SZR",
+            "class": "unknown",
+            "examples": [
+                "SZR1190",
+                "SZR2189",
+                "SZR1064",
+                "SZR1081",
+                "SZR1170"
+            ]
+        },
+        {
+            "prefix": "SFO",
+            "class": "unknown",
+            "examples": [
+                "SFO3214",
+                "SFO1400",
+                "SFO1570",
+                "SFO2573",
+                "SFO1471"
+            ]
+        },
+        {
+            "prefix": "SOF",
+            "class": "unknown",
+            "examples": [
+                "SOF1110",
+                "SOF1121",
+                "SOF1051",
+                "SOF3091",
+                "SOF1123"
+            ]
+        },
+        {
+            "prefix": "GAB",
+            "class": "unknown",
+            "examples": [
+                "GAB3009",
+                "GAB1164",
+                "GAB1165",
+                "GAB1111",
+                "GAB3110"
+            ]
+        }
+    ],
+    "BH": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D72",
+                "D92",
+                "D86",
+                "D94",
+                "D63"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E11",
+                "E99",
+                "E55",
+                "E311",
+                "E89"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S30",
+                "S42",
+                "S142",
+                "S29",
+                "S18"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M7",
+                "M9",
+                "M100",
+                "M55"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q3",
+                "Q2",
+                "Q5",
+                "Q1",
+                "Q6"
+            ]
+        }
+    ],
+    "BI": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 16",
+                "RN 3",
+                "RN 9",
+                "RN 15",
+                "RN 13"
+            ]
+        },
+        {
+            "prefix": "RP",
+            "class": "unknown",
+            "examples": [
+                "RP 71",
+                "RP 51",
+                "RP 217",
+                "RP 53",
+                "RP 22"
+            ]
+        },
+        {
+            "prefix": "R P",
+            "class": "unknown",
+            "examples": [
+                "R P 112",
+                "R P 119",
+                "R P 416",
+                "R P 109",
+                "R P 412"
+            ]
+        },
+        {
+            "prefix": "RIG",
+            "class": "unknown",
+            "examples": [
+                "RIG 4",
+                "RIG 10"
+            ]
+        }
+    ],
+    "BJ": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 11",
+                "RN 7",
+                "RN 6",
+                "RN 21",
+                "RN 26"
+            ]
+        },
+        {
+            "prefix": "RNIE",
+            "class": "unknown",
+            "examples": [
+                "RNIE 2",
+                "RNIE 1",
+                "RNIE 3",
+                "RNIE 6",
+                "RNIE 5"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 7"
+            ]
+        }
+    ],
+    "BN": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E1",
+                "E2",
+                "E8",
+                "E11",
+                "E18"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH150",
+                "AH2",
+                "AH141",
+                "AH18",
+                "AH2(E)"
+            ]
+        },
+        {
+            "prefix": "J",
+            "class": "unknown",
+            "examples": [
+                "J4",
+                "J3",
+                "J10",
+                "J5",
+                "J13"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q229",
+                "Q642",
+                "Q645",
+                "Q13-3",
+                "Q119-2"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P12",
+                "P18",
+                "P15",
+                "P198",
+                "P3"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T5",
+                "T156",
+                "T116",
+                "T9",
+                "T018"
+            ]
+        }
+    ],
+    "BO": [
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F4",
+                "F1",
+                "F7",
+                "F5",
+                "F6"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D4310",
+                "D605",
+                "D616",
+                "D4143",
+                "D4209"
+            ]
+        },
+        {
+            "prefix": "PPDNAL",
+            "class": "unknown",
+            "examples": [
+                "PPDNAL700120",
+                "PPDNAL700198",
+                "PPDNAL700105",
+                "PPDNAL700188",
+                "PPDNAL700167"
+            ]
+        },
+        {
+            "prefix": "CP",
+            "class": "unknown",
+            "examples": [
+                "CP 260",
+                "CP 091",
+                "CP 209",
+                "CP 085",
+                "CP 087"
+            ]
+        }
+    ],
+    "BR": [
+        {
+            "prefix": "ERS",
+            "class": "unknown",
+            "examples": [
+                "ERS-122",
+                "ERS-239",
+                "ERS-118",
+                "ERS-324",
+                "ERS-020"
+            ]
+        },
+        {
+            "prefix": "EF",
+            "class": "unknown",
+            "examples": [
+                "EF-116",
+                "EF-265",
+                "EF-153",
+                "EF-050",
+                "EF-364"
+            ]
+        },
+        {
+            "prefix": "LMG",
+            "class": "unknown",
+            "examples": [
+                "LMG-806",
+                "LMG-653",
+                "LMG-635",
+                "LMG-788",
+                "LMG-735"
+            ]
+        }
+    ],
+    "BT": [
+        {
+            "prefix": "PNH",
+            "class": "unknown",
+            "examples": [
+                "PNH 1",
+                "PNH 4",
+                "PNH 5",
+                "PNH 3",
+                "PNH10"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH48",
+                "AH-48"
+            ]
+        },
+        {
+            "prefix": "SNH",
+            "class": "unknown",
+            "examples": [
+                "SNH7",
+                "SNH5",
+                "SNH3",
+                "SNH6",
+                "SNH8"
+            ]
+        }
+    ],
+    "BW": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A2",
+                "A3",
+                "A12",
+                "A33"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B300",
+                "B145",
+                "B140",
+                "B111",
+                "B334"
+            ]
+        }
+    ],
+    "BY": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 30",
+                "E 271",
+                "E 85",
+                "E 95",
+                "E 28"
+            ]
+        }
+    ],
+    "BZ": [
+        {
+            "prefix": "AR",
+            "class": "unknown",
+            "examples": [
+                "AR1",
+                "AR2",
+                "AR4",
+                "AR3",
+                "AR5"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D250",
+                "D540",
+                "D520",
+                "D721",
+                "D766"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F7000",
+                "F3300",
+                "F7605",
+                "F7207",
+                "F5403"
+            ]
+        }
+    ],
+    "CA": [
+        {
+            "prefix": "BC",
+            "class": "unknown",
+            "examples": [
+                "BC 97",
+                "BC 99",
+                "BC 7",
+                "BC 19",
+                "BC 17"
+            ]
+        },
+        {
+            "prefix": "CR",
+            "class": "unknown",
+            "examples": [
+                "CR 2",
+                "CR 12",
+                "CR 3",
+                "CR 10",
+                "CR 4"
+            ]
+        },
+        {
+            "prefix": "NS",
+            "class": "unknown",
+            "examples": [
+                "NS 104",
+                "NS 4",
+                "NS 7",
+                "NS 3",
+                "NS 1"
+            ]
+        },
+        {
+            "prefix": "NB",
+            "class": "unknown",
+            "examples": [
+                "NB 2",
+                "NB 11",
+                "NB 1",
+                "NB 134",
+                "NB 8"
+            ]
+        },
+        {
+            "prefix": "PTH",
+            "class": "unknown",
+            "examples": [
+                "PTH 1",
+                "PTH 10",
+                "PTH 59",
+                "PTH 3",
+                "PTH 100"
+            ]
+        },
+        {
+            "prefix": "RR",
+            "class": "unknown",
+            "examples": [
+                "RR 8",
+                "RR 15",
+                "RR 24",
+                "RR 57",
+                "RR 58"
+            ]
+        },
+        {
+            "prefix": "PR",
+            "class": "unknown",
+            "examples": [
+                "PR 201",
+                "PR 200",
+                "PR 240",
+                "PR 332",
+                "PR 391"
+            ]
+        },
+        {
+            "prefix": "Route",
+            "class": "unknown",
+            "examples": [
+                "Route 42",
+                "Route 52",
+                "Route 85",
+                "Route 90",
+                "Route 20"
+            ]
+        },
+        {
+            "prefix": "TCH",
+            "class": "unknown",
+            "examples": [
+                "TCH 1"
+            ]
+        }
+    ],
+    "CD": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN1",
+                "RN2",
+                "RN5",
+                "RN 4",
+                "RN39"
+            ]
+        },
+        {
+            "prefix": "RP",
+            "class": "unknown",
+            "examples": [
+                "RP228",
+                "RP630",
+                "RP420",
+                "RP617",
+                "RP1030"
+            ]
+        },
+        {
+            "prefix": "RS",
+            "class": "unknown",
+            "examples": [
+                "RS534",
+                "RS229",
+                "RS605",
+                "RS436",
+                "RS610"
+            ]
+        }
+    ],
+    "CF": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 2",
+                "RN 6",
+                "RN 3",
+                "RN 8",
+                "RN 1"
+            ]
+        },
+        {
+            "prefix": "RR",
+            "class": "unknown",
+            "examples": [
+                "RR 8",
+                "RR 4",
+                "RR 13",
+                "RR 6",
+                "RR 9"
+            ]
+        }
+    ],
+    "CG": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 1",
+                "RN 2",
+                "RN4",
+                "RN6",
+                "RN 3"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P5",
+                "P9",
+                "P1",
+                "P8",
+                "P2"
+            ]
+        }
+    ],
+    "CI": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A3",
+                "A6",
+                "A1",
+                "A7",
+                "A12"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B409",
+                "B315",
+                "B410",
+                "B102",
+                "B104"
+            ]
+        },
+        {
+            "prefix": "Y",
+            "class": "unknown",
+            "examples": [
+                "Y4",
+                "Y1"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 7"
+            ]
+        }
+    ],
+    "CL": [
+        {
+            "prefix": "G",
+            "class": "unknown",
+            "examples": [
+                "G-25",
+                "G-78",
+                "G-986",
+                "G-19",
+                "G-34"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T-851",
+                "T-551",
+                "T-39",
+                "T-350",
+                "T-759"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F-62",
+                "F-20",
+                "F-50",
+                "F-90-G",
+                "F-190"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q-60-O",
+                "Q-45",
+                "Q-61",
+                "Q-200",
+                "Q-97-N"
+            ]
+        },
+        {
+            "prefix": "J",
+            "class": "unknown",
+            "examples": [
+                "J-75-K",
+                "J-60",
+                "J-68",
+                "J-55",
+                "J-40"
+            ]
+        },
+        {
+            "prefix": "H",
+            "class": "unknown",
+            "examples": [
+                "H-30",
+                "H-27",
+                "H-10",
+                "H-76-I",
+                "H-15"
+            ]
+        },
+        {
+            "prefix": "W",
+            "class": "unknown",
+            "examples": [
+                "W-21",
+                "W-609",
+                "W-813",
+                "W-853",
+                "W-59"
+            ]
+        },
+        {
+            "prefix": "V",
+            "class": "unknown",
+            "examples": [
+                "V-69",
+                "V-721",
+                "V-85",
+                "V-500",
+                "V-505"
+            ]
+        },
+        {
+            "prefix": "U",
+            "class": "unknown",
+            "examples": [
+                "U-55-V",
+                "U-40",
+                "U-911",
+                "U-220",
+                "U-900"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P-20",
+                "P-60-R",
+                "P-40",
+                "P-72-S",
+                "P-230"
+            ]
+        },
+        {
+            "prefix": "O",
+            "class": "unknown",
+            "examples": [
+                "O-48-N",
+                "O-14-N",
+                "O-772",
+                "O-690",
+                "O-390"
+            ]
+        }
+    ],
+    "CM": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N6",
+                "N1",
+                "N3",
+                "N10",
+                "N4"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D21",
+                "D56",
+                "D62",
+                "D46",
+                "D11"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P15",
+                "P1",
+                "P11",
+                "P29",
+                "P17"
+            ]
+        }
+    ],
+    "CN": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH3",
+                "AH1",
+                "AH5",
+                "AH14",
+                "AH34"
+            ]
+        }
+    ],
+    "CU": [
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "CC"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A4",
+                "A2",
+                "A3",
+                "A4-1"
+            ]
+        }
+    ],
+    "CV": [
+        {
+            "prefix": "EN",
+            "class": "unknown",
+            "examples": [
+                "EN1-FG-01",
+                "EN1-SA-03",
+                "EN3-FG-01",
+                "EN3-MA-01",
+                "EN3-SA-10"
+            ]
+        },
+        {
+            "prefix": "ER-FG",
+            "class": "unknown",
+            "examples": [
+                "ER-FG-01"
+            ]
+        },
+        {
+            "prefix": "EM-SF",
+            "class": "unknown",
+            "examples": [
+                "EM-SF-06",
+                "EM-SF-02",
+                "EM-SF-10",
+                "EM-SF-12",
+                "EM-SF-03"
+            ]
+        }
+    ],
+    "CY": [
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B1",
+                "B6",
+                "B8",
+                "B9",
+                "B2"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D.30",
+                "D.10",
+                "D.25",
+                "D950",
+                "D.20"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F112",
+                "F616",
+                "F723",
+                "F128",
+                "F316"
+            ]
+        },
+        {
+            "prefix": "U",
+            "class": "unknown",
+            "examples": [
+                "U41",
+                "U51",
+                "U543",
+                "U533",
+                "U21"
+            ]
+        },
+        {
+            "prefix": "LF",
+            "class": "unknown",
+            "examples": [
+                "LF.20",
+                "LF.53",
+                "LF.75",
+                "LF.40",
+                "LF.50"
+            ]
+        },
+        {
+            "prefix": "GR",
+            "class": "unknown",
+            "examples": [
+                "GR.50",
+                "GR.33",
+                "GR.55",
+                "GR.25",
+                "GR.53"
+            ]
+        },
+        {
+            "prefix": "GM",
+            "class": "unknown",
+            "examples": [
+                "GM.50",
+                "GM.52",
+                "GM.99",
+                "GM.56",
+                "GM.25"
+            ]
+        },
+        {
+            "prefix": "İK",
+            "class": "unknown",
+            "examples": [
+                "İK.09",
+                "İK.08",
+                "İK.01",
+                "İK.24",
+                "İK.79"
+            ]
+        },
+        {
+            "prefix": "GZ",
+            "class": "unknown",
+            "examples": [
+                "GZ.31",
+                "GZ.26",
+                "GZ.54",
+                "GZ.06",
+                "GZ.51"
+            ]
+        }
+    ],
+    "DJ": [
+        {
+            "prefix": "RN",
+            "class": "primary",
+            "examples": [
+                "RN-9",
+                "RN-5",
+                "RN-1",
+                "RN-2",
+                "RN-14"
+            ]
+        }
+    ],
+    "DO": [
+        {
+            "prefix": "RD",
+            "class": "unknown",
+            "examples": [
+                "RD-1",
+                "RD-3",
+                "RD-2",
+                "RD-5",
+                "RD 402"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 1",
+                "RN 3",
+                "RN 2",
+                "RN 5",
+                "RN 6"
+            ]
+        },
+        {
+            "prefix": "RC",
+            "class": "unknown",
+            "examples": [
+                "RC 400B",
+                "RC 100K",
+                "RC 102A",
+                "RC 400A",
+                "RC 107A"
+            ]
+        }
+    ],
+    "DZ": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 2",
+                "TAH2",
+                "TAH 1"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P18",
+                "P15",
+                "P6",
+                "P21",
+                "P1"
+            ]
+        },
+        {
+            "prefix": "Yahi",
+            "class": "unknown",
+            "examples": [
+                "Yahi2.ilot 3",
+                "Yahi2.ilot 2",
+                "Yahi2.ilot 4",
+                "Yahi2.ilot 5",
+                "Yahi2.ilot 8"
+            ]
+        }
+    ],
+    "EC": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E35",
+                "E40",
+                "E25",
+                "E15",
+                "E45"
+            ]
+        },
+        {
+            "prefix": "Guayas",
+            "class": "unknown",
+            "examples": [
+                "Guayas 2",
+                "Guayas 117",
+                "Guayas 7",
+                "Guayas 128",
+                "Guayas 122"
+            ]
+        }
+    ],
+    "EG": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1",
+                "TAH 4"
+            ]
+        }
+    ],
+    "ER": [
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P-2",
+                "P-1",
+                "P-4",
+                "P-6",
+                "P-3"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S-1",
+                "S-6",
+                "S-2",
+                "S-3",
+                "S-4"
+            ]
+        }
+    ],
+    "ES": [
+        {
+            "prefix": "CV",
+            "class": "unknown",
+            "examples": [
+                "CV-50",
+                "CV-10",
+                "CV-35",
+                "CV-20",
+                "CV-336"
+            ]
+        },
+        {
+            "prefix": "CM",
+            "class": "unknown",
+            "examples": [
+                "CM-101",
+                "CM-210",
+                "CM-412",
+                "CM-4004",
+                "CM-401"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M-404",
+                "M-600",
+                "M-30",
+                "M-50",
+                "M-501"
+            ]
+        },
+        {
+            "prefix": "GI",
+            "class": "unknown",
+            "examples": [
+                "GI-2632",
+                "GI-682",
+                "GI-627",
+                "GI-631",
+                "GI-636"
+            ]
+        },
+        {
+            "prefix": "CL",
+            "class": "unknown",
+            "examples": [
+                "CL-626",
+                "CL-605",
+                "CL-629",
+                "CL-602",
+                "CL-615"
+            ]
+        },
+        {
+            "prefix": "Ma",
+            "class": "unknown",
+            "examples": [
+                "Ma-15",
+                "Ma-19",
+                "Ma-11",
+                "Ma-13A",
+                "Ma-10"
+            ]
+        },
+        {
+            "prefix": "GU",
+            "class": "unknown",
+            "examples": [
+                "GU-958",
+                "GU-929",
+                "GU-932",
+                "GU-211",
+                "GU-147"
+            ]
+        },
+        {
+            "prefix": "BV",
+            "class": "unknown",
+            "examples": [
+                "BV-5001",
+                "BV-1462",
+                "BV-2002",
+                "BV-1221",
+                "BV-5224"
+            ]
+        },
+        {
+            "prefix": "CA",
+            "class": "unknown",
+            "examples": [
+                "CA-141",
+                "CA-131",
+                "CA-142",
+                "CA-231",
+                "CA-183"
+            ]
+        },
+        {
+            "prefix": "AS",
+            "class": "unknown",
+            "examples": [
+                "AS-17",
+                "AS-117",
+                "AS-375",
+                "AS-117a",
+                "AS-15"
+            ]
+        },
+        {
+            "prefix": "EX",
+            "class": "unknown",
+            "examples": [
+                "EX-103",
+                "EX-206",
+                "EX-109",
+                "EX-105",
+                "EX-108"
+            ]
+        },
+        {
+            "prefix": "BI",
+            "class": "unknown",
+            "examples": [
+                "BI-30",
+                "BI-3651",
+                "BI-631",
+                "BI-625",
+                "BI-623"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R4",
+                "R5",
+                "R50",
+                "R6",
+                "R60"
+            ]
+        },
+        {
+            "prefix": "AC",
+            "class": "unknown",
+            "examples": [
+                "AC-552",
+                "AC-550",
+                "AC-543",
+                "AC-305",
+                "AC-862"
+            ]
+        }
+    ],
+    "ET": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A2",
+                "A1",
+                "A3",
+                "A5",
+                "A4"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B30",
+                "B11",
+                "B22",
+                "B32",
+                "B102"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C23",
+                "C71",
+                "C35",
+                "C70",
+                "C101"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D23",
+                "D24",
+                "D82",
+                "D53",
+                "D11"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 4",
+                "TAH 6",
+                "TAH-6"
+            ]
+        },
+        {
+            "prefix": "UNGO",
+            "class": "unknown",
+            "examples": [
+                "UNGO-62",
+                "UNGO-64"
+            ]
+        },
+        {
+            "prefix": "UC",
+            "class": "unknown",
+            "examples": [
+                "UC-274",
+                "UC-233"
+            ]
+        }
+    ],
+    "FJ": [
+        {
+            "prefix": "lot",
+            "class": "unknown",
+            "examples": [
+                "lot 17",
+                "lot 2",
+                "lot 6",
+                "lot 8",
+                "lot 16"
+            ]
+        },
+        {
+            "prefix": "Lot",
+            "class": "unknown",
+            "examples": [
+                "Lot 7",
+                "Lot 2",
+                "Lot 5",
+                "Lot 1",
+                "Lot 28"
+            ]
+        }
+    ],
+    "FO": [
+        {
+            "prefix": "#",
+            "class": "primary",
+            "examples": [
+                "10",
+                "13",
+                "11",
+                "14",
+                "70"
+            ]
+        }
+    ],
+    "FR": [
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R 1",
+                "R 2",
+                "R 4",
+                "R 5",
+                "R 3"
+            ]
+        }
+    ],
+    "GA": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN1",
+                "RN3",
+                "RN2",
+                "RN6",
+                "RN8"
+            ]
+        },
+        {
+            "prefix": "RP",
+            "class": "unknown",
+            "examples": [
+                "RP401",
+                "RP201",
+                "RP101",
+                "RP204",
+                "RP501"
+            ]
+        },
+        {
+            "prefix": "RD",
+            "class": "unknown",
+            "examples": [
+                "RD7401",
+                "RD5501",
+                "RD5401",
+                "RD2103",
+                "RD9202"
+            ]
+        }
+    ],
+    "GB": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 15",
+                "E 05",
+                "E 30",
+                "E 22",
+                "E 18"
+            ]
+        }
+    ],
+    "GE": [
+        {
+            "prefix": "შ",
+            "class": "unknown",
+            "examples": [
+                "შ 7",
+                "შ 1",
+                "შ 15",
+                "შ 29",
+                "შ 42"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 60",
+                "E 97",
+                "E 117",
+                "E 70",
+                "E 692"
+            ]
+        },
+        {
+            "prefix": "ს",
+            "class": "unknown",
+            "examples": [
+                "ს 1",
+                "ს 2",
+                "ს 5",
+                "ს 3",
+                "ს 8"
+            ]
+        }
+    ],
+    "GF": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D 1",
+                "D 2",
+                "D 24",
+                "D 5",
+                "D 18"
+            ]
+        },
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N 1",
+                "N 2",
+                "N 2001"
+            ]
+        }
+    ],
+    "GH": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N6",
+                "N10",
+                "N2",
+                "N12"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R28",
+                "R62",
+                "R26",
+                "R104",
+                "R121"
+            ]
+        },
+        {
+            "prefix": "IR",
+            "class": "unknown",
+            "examples": [
+                "IR11",
+                "IR3",
+                "IR4",
+                "IR10",
+                "IR1"
+            ]
+        }
+    ],
+    "GL": [
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B-125",
+                "B-1989",
+                "B-1897",
+                "B-11",
+                "B-2067"
+            ]
+        }
+    ],
+    "GM": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N 1",
+                "N 3",
+                "N 6",
+                "N 7",
+                "N 4"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1",
+                "TAH 7"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D 03.1.01",
+                "D 520",
+                "D13100",
+                "D13.1.01",
+                "D 206"
+            ]
+        },
+        {
+            "prefix": "WN",
+            "class": "unknown",
+            "examples": [
+                "WN-78",
+                "WN-131",
+                "WN-119",
+                "WN-205",
+                "WN-262"
+            ]
+        },
+        {
+            "prefix": "GMB",
+            "class": "unknown",
+            "examples": [
+                "GMB-48",
+                "GMB-45",
+                "GMB-114",
+                "GMB-111",
+                "GMB-40"
+            ]
+        },
+        {
+            "prefix": "GD",
+            "class": "unknown",
+            "examples": [
+                "GD-01",
+                "GD-44",
+                "GD-17",
+                "GD-58",
+                "GD-10"
+            ]
+        },
+        {
+            "prefix": "HLM",
+            "class": "unknown",
+            "examples": [
+                "HLM-88",
+                "HLM-140",
+                "HLM-100",
+                "HLM-127",
+                "HLM-17"
+            ]
+        },
+        {
+            "prefix": "GY",
+            "class": "unknown",
+            "examples": [
+                "GY-476",
+                "GY-02",
+                "GY-98",
+                "GY-27",
+                "GY-149"
+            ]
+        },
+        {
+            "prefix": "IN",
+            "class": "unknown",
+            "examples": [
+                "IN-12",
+                "IN-15",
+                "IN-04",
+                "IN-11",
+                "IN-14"
+            ]
+        }
+    ],
+    "GN": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N2",
+                "N3",
+                "N6",
+                "N5"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 7"
+            ]
+        },
+        {
+            "prefix": "DI",
+            "class": "unknown",
+            "examples": [
+                "DI 814",
+                "DI 002",
+                "DI 256",
+                "DI. 002"
+            ]
+        },
+        {
+            "prefix": "KA",
+            "class": "unknown",
+            "examples": [
+                "KA. 050",
+                "KA 086",
+                "KA 007",
+                "KA 004",
+                "KA. 032"
+            ]
+        }
+    ],
+    "GQ": [
+        {
+            "prefix": "Ap",
+            "class": "motorway",
+            "examples": [
+                "Ap-1"
+            ]
+        }
+    ],
+    "GR": [
+        {
+            "prefix": "Ε",
+            "class": "unknown",
+            "examples": [
+                "Ε 85",
+                "Ε 857",
+                "Ε 856",
+                "Ε 853",
+                "Ε 854"
+            ]
+        }
+    ],
+    "GT": [
+        {
+            "prefix": "CA",
+            "class": "unknown",
+            "examples": [
+                "CA-1Occ",
+                "CA-9Nor",
+                "CA-1Or",
+                "CA-02OCC",
+                "CA-13"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN-1",
+                "RN-5",
+                "RN-18",
+                "RN-9N",
+                "RN-7W"
+            ]
+        },
+        {
+            "prefix": "RD GUA",
+            "class": "unknown",
+            "examples": [
+                "RD GUA-01",
+                "RD GUA-14",
+                "RD GUA-40",
+                "RD GUA-2",
+                "RD GUA-4"
+            ]
+        },
+        {
+            "prefix": "RD PET",
+            "class": "unknown",
+            "examples": [
+                "RD PET-11",
+                "RD PET-07",
+                "RD PET-06",
+                "RD PET-08",
+                "RD PET-02"
+            ]
+        },
+        {
+            "prefix": "RD ESC",
+            "class": "unknown",
+            "examples": [
+                "RD ESC-2",
+                "RD ESC-25",
+                "RD ESC-35",
+                "RD ESC-27",
+                "RD ESC-16"
+            ]
+        },
+        {
+            "prefix": "RD JUT",
+            "class": "unknown",
+            "examples": [
+                "RD JUT-04",
+                "RD JUT-43",
+                "RD JUT-05",
+                "RD JUT-44",
+                "RD JUT-03"
+            ]
+        },
+        {
+            "prefix": "RD CHM",
+            "class": "unknown",
+            "examples": [
+                "RD CHM-1",
+                "RD CHM-02",
+                "RD CHM-03-A",
+                "RD CHM-06",
+                "RD CHM-03"
+            ]
+        },
+        {
+            "prefix": "RD QUI",
+            "class": "unknown",
+            "examples": [
+                "RD QUI-2",
+                "RD QUI-02",
+                "RD QUI-38",
+                "RD QUI-06",
+                "RD QUI-01"
+            ]
+        },
+        {
+            "prefix": "RD SCH",
+            "class": "unknown",
+            "examples": [
+                "RD SCH-08",
+                "RD SCH-7",
+                "RD SCH-05",
+                "RD SCH-14",
+                "RD SCH-10"
+            ]
+        },
+        {
+            "prefix": "RD SOL",
+            "class": "unknown",
+            "examples": [
+                "RD SOL-4",
+                "RD SOL-6",
+                "RD SOL-06",
+                "RD SOL-2",
+                "RD SOL-7"
+            ]
+        },
+        {
+            "prefix": "RD HUE",
+            "class": "unknown",
+            "examples": [
+                "RD HUE-12",
+                "RD HUE-32",
+                "RD HUE-13",
+                "RD HUE-02",
+                "RD HUE-4"
+            ]
+        },
+        {
+            "prefix": "RD AV",
+            "class": "unknown",
+            "examples": [
+                "RD AV-01",
+                "RD AV-9",
+                "RD AV-09",
+                "RD AV-5",
+                "RD AV-6"
+            ]
+        },
+        {
+            "prefix": "RD SM",
+            "class": "unknown",
+            "examples": [
+                "RD SM-44",
+                "RD SM-02",
+                "RD SM-10",
+                "RD SM-03",
+                "RD SM-12"
+            ]
+        },
+        {
+            "prefix": "RD SAC",
+            "class": "unknown",
+            "examples": [
+                "RD SAC-01",
+                "RD SAC-08",
+                "RD SAC-10",
+                "RD SAC-18",
+                "RD SAC-05"
+            ]
+        },
+        {
+            "prefix": "RD SRO",
+            "class": "unknown",
+            "examples": [
+                "RD SRO-03",
+                "RD SRO-05",
+                "RD SRO-04",
+                "RD SRO-3",
+                "RD SRO-13"
+            ]
+        },
+        {
+            "prefix": "RD JAL",
+            "class": "unknown",
+            "examples": [
+                "RD JAL-01",
+                "RD JAL-02",
+                "RD JAL-08",
+                "RD JAL-10",
+                "RD JAL-07"
+            ]
+        }
+    ],
+    "GW": [
+        {
+            "prefix": "N",
+            "class": "primary",
+            "examples": [
+                "N1",
+                "N2",
+                "N3",
+                "N4",
+                "N5"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "tertiary",
+            "examples": [
+                "R1",
+                "R2",
+                "R3",
+                "R5",
+                "R6"
+            ]
+        }
+    ],
+    "GY": [
+        {
+            "prefix": "BR",
+            "class": "unknown",
+            "examples": [
+                "BR-401"
+            ]
+        }
+    ],
+    "HN": [
+        {
+            "prefix": "RV",
+            "class": "unknown",
+            "examples": [
+                "RV-940",
+                "RV-365",
+                "RV-200",
+                "RV-311",
+                "RV-643"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN-15",
+                "RN-23",
+                "RN-85",
+                "RN-43",
+                "RN-39"
+            ]
+        },
+        {
+            "prefix": "CA",
+            "class": "unknown",
+            "examples": [
+                "CA-13",
+                "CA-5",
+                "CA-4",
+                "CA-2",
+                "CA-1"
+            ]
+        }
+    ],
+    "HR": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M604",
+                "M104",
+                "M202",
+                "M201",
+                "M606"
+            ]
+        }
+    ],
+    "HT": [
+        {
+            "prefix": "RD",
+            "class": "unknown",
+            "examples": [
+                "RD-1",
+                "RD-3",
+                "RD-2",
+                "RD-5",
+                "RD 402"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 1",
+                "RN 3",
+                "RN 2",
+                "RN 5",
+                "RN 6"
+            ]
+        },
+        {
+            "prefix": "RC",
+            "class": "unknown",
+            "examples": [
+                "RC 400B",
+                "RC 100K",
+                "RC 102A",
+                "RC 400A",
+                "RC 107A"
+            ]
+        }
+    ],
+    "ID": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH2",
+                "AH25",
+                "AH150",
+                "AHI"
+            ]
+        }
+    ],
+    "IE": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A2",
+                "A1",
+                "A26",
+                "A29",
+                "A3"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C612",
+                "C91",
+                "C703",
+                "C84",
+                "C52"
+            ]
+        }
+    ],
+    "IN": [
+        {
+            "prefix": "MD",
+            "class": "unknown",
+            "examples": [
+                "MD4511",
+                "MD0701",
+                "MD5015",
+                "MD0901",
+                "MD0703"
+            ]
+        },
+        {
+            "prefix": "NE",
+            "class": "unknown",
+            "examples": [
+                "NE-4",
+                "NEX",
+                "NE-2",
+                "NE7",
+                "NE3"
+            ]
+        }
+    ],
+    "IQ": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M1",
+                "M90",
+                "M55",
+                "M120"
+            ]
+        }
+    ],
+    "IR": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH8",
+                "AH2",
+                "AH75",
+                "AH70"
+            ]
+        }
+    ],
+    "IT": [
+        {
+            "prefix": "SPexSS",
+            "class": "unknown",
+            "examples": [
+                "SPexSS498",
+                "SPexSS342",
+                "SPexSS591",
+                "SPexSS35",
+                "SPexSS62"
+            ]
+        }
+    ],
+    "JM": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A2",
+                "A4",
+                "A3"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B3",
+                "B5",
+                "B6",
+                "B1",
+                "B4"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T1",
+                "T3",
+                "T2"
+            ]
+        }
+    ],
+    "JO": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M40",
+                "M45",
+                "M47",
+                "M5",
+                "M96"
+            ]
+        }
+    ],
+    "KE": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A8",
+                "A1",
+                "A2",
+                "A7",
+                "A4"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B17",
+                "B7",
+                "B2",
+                "B8",
+                "B6"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C63",
+                "C559",
+                "C727",
+                "C99",
+                "C102"
+            ]
+        },
+        {
+            "prefix": "UCB",
+            "class": "unknown",
+            "examples": [
+                "UCB3",
+                "UCB10",
+                "UCB2",
+                "UCB33-Nairobi",
+                "UCB6"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D2001",
+                "D2054",
+                "D295",
+                "D2006",
+                "D484"
+            ]
+        },
+        {
+            "prefix": "UCA",
+            "class": "unknown",
+            "examples": [
+                "UCA1",
+                "UCA3",
+                "UCA2",
+                "UCA1-Nairobi",
+                "UCA3-Nairobi_SR1"
+            ]
+        }
+    ],
+    "KG": [
+        {
+            "prefix": "ЭМ",
+            "class": "unknown",
+            "examples": [
+                "ЭМ-04",
+                "ЭМ-11",
+                "ЭМ-16",
+                "ЭМ-09",
+                "ЭМ-10"
+            ]
+        },
+        {
+            "prefix": "М",
+            "class": "unknown",
+            "examples": [
+                "М-109",
+                "М-001",
+                "М-048",
+                "М-106",
+                "М-047"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH7",
+                "AH61",
+                "AH5",
+                "AH65"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 010",
+                "E 125",
+                "E 007",
+                "E 60",
+                "E 40"
+            ]
+        }
+    ],
+    "KH": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH11",
+                "AH123",
+                "AH17"
+            ]
+        }
+    ],
+    "KP": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH6",
+                "AH32"
+            ]
+        }
+    ],
+    "KW": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D72",
+                "D92",
+                "D86",
+                "D94",
+                "D63"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E11",
+                "E99",
+                "E55",
+                "E311",
+                "E89"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S30",
+                "S42",
+                "S142",
+                "S29",
+                "S18"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M7",
+                "M9",
+                "M100",
+                "M55"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q3",
+                "Q2",
+                "Q5",
+                "Q1",
+                "Q6"
+            ]
+        }
+    ],
+    "KZ": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH61",
+                "AH5",
+                "AH60",
+                "AH7",
+                "AH67"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 40",
+                "E 125",
+                "E 38",
+                "E 123",
+                "E 121"
+            ]
+        },
+        {
+            "prefix": "KZ",
+            "class": "unknown",
+            "examples": [
+                "KZ05-09",
+                "KZ13-01",
+                "KZ08-04",
+                "KZ02-01",
+                "KZ16-02"
+            ]
+        },
+        {
+            "prefix": "KAZ",
+            "class": "unknown",
+            "examples": [
+                "KAZ08",
+                "KAZ09",
+                "KAZ07",
+                "KAZ06",
+                "KAZ14"
+            ]
+        },
+        {
+            "prefix": "KАZ",
+            "class": "unknown",
+            "examples": [
+                "KАZ06",
+                "KАZ01",
+                "KАZ02",
+                "KАZ04",
+                "KАZ03"
+            ]
+        },
+        {
+            "prefix": "КХ",
+            "class": "unknown",
+            "examples": [
+                "КХ-8",
+                "КХ-3",
+                "КХ-190",
+                "КХ-192",
+                "КХ-63"
+            ]
+        },
+        {
+            "prefix": "КВ",
+            "class": "unknown",
+            "examples": [
+                "КВ-97",
+                "КВ-96",
+                "КВ-100",
+                "КВ-67",
+                "КВ-69"
+            ]
+        },
+        {
+            "prefix": "KC",
+            "class": "unknown",
+            "examples": [
+                "KC-8",
+                "KC-2",
+                "KC-29",
+                "KC-4",
+                "KC-1"
+            ]
+        },
+        {
+            "prefix": "КМ",
+            "class": "unknown",
+            "examples": [
+                "КМ-1",
+                "КМ-14",
+                "КМ-36",
+                "КМ-25",
+                "КМ-28"
+            ]
+        },
+        {
+            "prefix": "KB",
+            "class": "unknown",
+            "examples": [
+                "KB-3",
+                "KB-82",
+                "KB-34",
+                "KB-1",
+                "KB-84"
+            ]
+        },
+        {
+            "prefix": "KF",
+            "class": "unknown",
+            "examples": [
+                "KF-9",
+                "KF-26",
+                "KF-24",
+                "KF-16",
+                "KF-39"
+            ]
+        }
+    ],
+    "LA": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH11",
+                "AH12",
+                "AH13",
+                "AH15",
+                "AH3"
+            ]
+        }
+    ],
+    "LB": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A3",
+                "A2",
+                "A1RING",
+                "A8",
+                "A4"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M51",
+                "M30",
+                "M90",
+                "M511",
+                "M510"
+            ]
+        }
+    ],
+    "LK": [
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B84",
+                "B47",
+                "B157",
+                "B541",
+                "B415"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A4",
+                "A2",
+                "A1",
+                "A5",
+                "A9"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E001",
+                "E04",
+                "E003",
+                "E002",
+                "E006"
+            ]
+        },
+        {
+            "prefix": "AB",
+            "class": "unknown",
+            "examples": [
+                "AB44",
+                "AB21",
+                "AB10",
+                "AB13",
+                "AB20"
+            ]
+        },
+        {
+            "prefix": "NVVUE",
+            "class": "unknown",
+            "examples": [
+                "NVVUE181",
+                "NVVUE053",
+                "NVVUE058",
+                "NVVUE061",
+                "NVVUE051"
+            ]
+        },
+        {
+            "prefix": "FC",
+            "class": "unknown",
+            "examples": [
+                "FC12",
+                "FC 11",
+                "FC 14",
+                "FC 18",
+                "FC 8"
+            ]
+        },
+        {
+            "prefix": "AC",
+            "class": "unknown",
+            "examples": [
+                "AC5",
+                "AC19",
+                "AC2",
+                "AC6",
+                "AC17"
+            ]
+        }
+    ],
+    "LR": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 7"
+            ]
+        }
+    ],
+    "LS": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A2",
+                "A3",
+                "A4",
+                "A5"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D1018",
+                "D2102",
+                "D3010",
+                "D2103",
+                "D40xx"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B17",
+                "B25",
+                "B16",
+                "B26",
+                "B32"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C502",
+                "C304",
+                "C101",
+                "C111",
+                "C305"
+            ]
+        }
+    ],
+    "LV": [
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T50148",
+                "T50286",
+                "T52226",
+                "T51005",
+                "T51420"
+            ]
+        },
+        {
+            "prefix": "TP",
+            "class": "unknown",
+            "examples": [
+                "TP-3339",
+                "TP 352",
+                "TP 2040",
+                "TP 2035",
+                "TP 2304"
+            ]
+        }
+    ],
+    "LY": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1",
+                "TAH 3",
+                "TAH 6",
+                "TAH 12",
+                "TAH 7"
+            ]
+        },
+        {
+            "prefix": "طس A",
+            "class": "unknown",
+            "examples": [
+                "طس A1",
+                "طس A 1"
+            ]
+        },
+        {
+            "prefix": "NR",
+            "class": "unknown",
+            "examples": [
+                "NR 2",
+                "NR 6",
+                "NR3",
+                "NR 3",
+                "NR 20"
+            ]
+        },
+        {
+            "prefix": "ط أ",
+            "class": "unknown",
+            "examples": [
+                "ط أ 1"
+            ]
+        },
+        {
+            "prefix": "AFR",
+            "class": "unknown",
+            "examples": [
+                "AFR 1",
+                "AFR 2"
+            ]
+        },
+        {
+            "prefix": "TAIR",
+            "class": "unknown",
+            "examples": [
+                "TAIR 1"
+            ]
+        }
+    ],
+    "MA": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN1",
+                "RN8",
+                "RN9",
+                "RN2",
+                "RN16"
+            ]
+        },
+        {
+            "prefix": "RP",
+            "class": "unknown",
+            "examples": [
+                "RP4025",
+                "RP5006",
+                "RP7077",
+                "RP2010",
+                "RP6000"
+            ]
+        },
+        {
+            "prefix": "RR",
+            "class": "unknown",
+            "examples": [
+                "RR322",
+                "RR320",
+                "RR610",
+                "RR301",
+                "RR308"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1",
+                "TAH1"
+            ]
+        }
+    ],
+    "MD": [
+        {
+            "prefix": "L",
+            "class": "unknown",
+            "examples": [
+                "L478",
+                "L469",
+                "L691",
+                "L455",
+                "L226"
+            ]
+        }
+    ],
+    "MG": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N 6",
+                "N 18",
+                "N 4",
+                "N 7",
+                "N 5a"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P 103F",
+                "P 116",
+                "P 14A",
+                "P 16A",
+                "P 404"
+            ]
+        },
+        {
+            "prefix": "RIP",
+            "class": "unknown",
+            "examples": [
+                "RIP 144.T",
+                "RIP 118",
+                "RIP 13D",
+                "RIP 38.T",
+                "RIP 39.T"
+            ]
+        }
+    ],
+    "MK": [
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R1102",
+                "R1101",
+                "R1107",
+                "R1312",
+                "R1204"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A2",
+                "A1",
+                "A4",
+                "A3",
+                "A2e"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 65",
+                "E 75",
+                "E 871",
+                "E 852"
+            ]
+        },
+        {
+            "prefix": "TL",
+            "class": "unknown",
+            "examples": [
+                "TL-010",
+                "TL-011",
+                "TL-024",
+                "TL-005",
+                "TL-07"
+            ]
+        },
+        {
+            "prefix": "PP",
+            "class": "unknown",
+            "examples": [
+                "PP-001",
+                "PP-002",
+                "PP-27",
+                "PP-007",
+                "PP-005"
+            ]
+        },
+        {
+            "prefix": "DE",
+            "class": "unknown",
+            "examples": [
+                "DE-03",
+                "DE-05",
+                "DE-10",
+                "DE-17",
+                "DE-02"
+            ]
+        }
+    ],
+    "ML": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN7",
+                "RN6",
+                "RN3",
+                "RN27",
+                "RN33"
+            ]
+        },
+        {
+            "prefix": "L",
+            "class": "unknown",
+            "examples": [
+                "L116",
+                "L56",
+                "L134",
+                "L526",
+                "L150"
+            ]
+        },
+        {
+            "prefix": "RR",
+            "class": "unknown",
+            "examples": [
+                "RR27",
+                "RR5",
+                "RR7",
+                "RR4",
+                "RR3"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 5"
+            ]
+        }
+    ],
+    "MM": [
+        {
+            "prefix": "NH",
+            "class": "unknown",
+            "examples": [
+                "NH12",
+                "NH1",
+                "NH48",
+                "NH27",
+                "NH11"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH2",
+                "AH14",
+                "AH112",
+                "AH3"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E1"
+            ]
+        }
+    ],
+    "MN": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A0501",
+                "A0401",
+                "A0902",
+                "A0603",
+                "A0201"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH3",
+                "AH4",
+                "AH32"
+            ]
+        },
+        {
+            "prefix": "G",
+            "class": "unknown",
+            "examples": [
+                "G331",
+                "G0616",
+                "G302",
+                "G626",
+                "G306"
+            ]
+        }
+    ],
+    "MR": [
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN3",
+                "RN2",
+                "RN1",
+                "RN23",
+                "RN4"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1"
+            ]
+        }
+    ],
+    "MU": [
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B9",
+                "B63",
+                "B28",
+                "B130",
+                "B6"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A7",
+                "A3",
+                "A1",
+                "A10",
+                "A5"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M1",
+                "M2",
+                "M3",
+                "M3,A2"
+            ]
+        }
+    ],
+    "MW": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M1",
+                "M5",
+                "M3",
+                "M9",
+                "M2"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S129",
+                "S124",
+                "S152",
+                "S136",
+                "S100"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T415",
+                "T302",
+                "T301",
+                "T305",
+                "T357"
+            ]
+        }
+    ],
+    "MX": [
+        {
+            "prefix": "CHIH",
+            "class": "unknown",
+            "examples": [
+                "CHIH 11",
+                "CHIH 25",
+                "CHIH 5",
+                "CHIH 15",
+                "CHIH 27"
+            ]
+        },
+        {
+            "prefix": "EJE",
+            "class": "unknown",
+            "examples": [
+                "EJE 1PTE",
+                "EJE 3OTE",
+                "EJE 4SUR",
+                "EJE 5NTE",
+                "EJE 8SUR"
+            ]
+        },
+        {
+            "prefix": "SON",
+            "class": "unknown",
+            "examples": [
+                "SON 117",
+                "SON 3",
+                "SON 43",
+                "SON 89",
+                "SON 69"
+            ]
+        },
+        {
+            "prefix": "SIN",
+            "class": "unknown",
+            "examples": [
+                "SIN 210",
+                "SIN 116",
+                "SIN 124",
+                "SIN 312",
+                "SIN 222"
+            ]
+        },
+        {
+            "prefix": "NL",
+            "class": "unknown",
+            "examples": [
+                "NL 100D",
+                "NL 1",
+                "NL 28",
+                "NL 81",
+                "NL 65"
+            ]
+        },
+        {
+            "prefix": "QRO",
+            "class": "unknown",
+            "examples": [
+                "QRO 40",
+                "QRO 30",
+                "QRO 540",
+                "QRO 200",
+                "QRO 400"
+            ]
+        },
+        {
+            "prefix": "JAL",
+            "class": "unknown",
+            "examples": [
+                "JAL 100",
+                "JAL 205",
+                "JAL 304",
+                "JAL 4",
+                "JAL 323"
+            ]
+        },
+        {
+            "prefix": "ZAC",
+            "class": "unknown",
+            "examples": [
+                "ZAC 36",
+                "ZAC 44",
+                "ZAC 11",
+                "ZAC 88",
+                "ZAC 12"
+            ]
+        },
+        {
+            "prefix": "TAM",
+            "class": "unknown",
+            "examples": [
+                "TAM 113",
+                "TAM 53",
+                "TAM 2",
+                "TAM 13",
+                "TAM 9"
+            ]
+        },
+        {
+            "prefix": "AGS",
+            "class": "unknown",
+            "examples": [
+                "AGS 34",
+                "AGS 43",
+                "AGS 38",
+                "AGS 4",
+                "AGS 53"
+            ]
+        },
+        {
+            "prefix": "GTO",
+            "class": "unknown",
+            "examples": [
+                "GTO 37",
+                "GTO 77",
+                "GTO 67",
+                "GTO 110",
+                "GTO 87-0"
+            ]
+        }
+    ],
+    "MY": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E1",
+                "E2",
+                "E8",
+                "E11",
+                "E18"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH150",
+                "AH2",
+                "AH141",
+                "AH18",
+                "AH2(E)"
+            ]
+        },
+        {
+            "prefix": "J",
+            "class": "unknown",
+            "examples": [
+                "J4",
+                "J3",
+                "J10",
+                "J5",
+                "J13"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q229",
+                "Q642",
+                "Q645",
+                "Q13-3",
+                "Q119-2"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P12",
+                "P18",
+                "P15",
+                "P198",
+                "P3"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T5",
+                "T156",
+                "T116",
+                "T9",
+                "T018"
+            ]
+        }
+    ],
+    "MZ": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N7",
+                "N6",
+                "N4",
+                "N13"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R762",
+                "R698",
+                "R601",
+                "R689",
+                "R760"
+            ]
+        }
+    ],
+    "NA": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D3700",
+                "D1972",
+                "D3402",
+                "D609",
+                "D2102"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C14",
+                "C26",
+                "C33",
+                "C36",
+                "C46"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B1",
+                "B6",
+                "B2",
+                "B8",
+                "B4"
+            ]
+        },
+        {
+            "prefix": "BHK/B",
+            "class": "unknown",
+            "examples": [
+                "BHK/B5/077",
+                "BHK/B5/082",
+                "BHK/B7A/023",
+                "BHK/B8/049",
+                "BHK/B8/002"
+            ]
+        },
+        {
+            "prefix": "VSV/B",
+            "class": "unknown",
+            "examples": [
+                "VSV/B4/085",
+                "VSV/B4/009",
+                "VSV/B5A/008",
+                "VSV/B1/023",
+                "VSV/B1/022"
+            ]
+        }
+    ],
+    "NC": [
+        {
+            "prefix": "RM",
+            "class": "unknown",
+            "examples": [
+                "RM 1",
+                "RM3",
+                "RM2",
+                "RM8",
+                "RM10"
+            ]
+        },
+        {
+            "prefix": "RT",
+            "class": "unknown",
+            "examples": [
+                "RT 1",
+                "RT3",
+                "RT1bis",
+                "RT13",
+                "RT14"
+            ]
+        },
+        {
+            "prefix": "CR",
+            "class": "unknown",
+            "examples": [
+                "CR7",
+                "CR 3",
+                "CR 4",
+                "CR26",
+                "CR9"
+            ]
+        },
+        {
+            "prefix": "RPN",
+            "class": "unknown",
+            "examples": [
+                "RPN 10",
+                "RPN 3",
+                "RPN 2",
+                "RPN 7",
+                "RPN 1"
+            ]
+        },
+        {
+            "prefix": "VU",
+            "class": "unknown",
+            "examples": [
+                "VU 2",
+                "VU 3",
+                "VU 1",
+                "VU 4",
+                "VU 5"
+            ]
+        },
+        {
+            "prefix": "RP",
+            "class": "unknown",
+            "examples": [
+                "RP1",
+                "RP3",
+                "RP2",
+                "RP4",
+                "RP14"
+            ]
+        },
+        {
+            "prefix": "VE",
+            "class": "unknown",
+            "examples": [
+                "VE 2",
+                "VE 1",
+                "VE1"
+            ]
+        },
+        {
+            "prefix": "Rm",
+            "class": "unknown",
+            "examples": [
+                "Rm11",
+                "Rm1",
+                "Rm8",
+                "Rm6",
+                "Rm15"
+            ]
+        }
+    ],
+    "NE": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N 24",
+                "N16",
+                "N9",
+                "N 1"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 2",
+                "TAH 3",
+                "TAH 5"
+            ]
+        }
+    ],
+    "NG": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A3",
+                "A1",
+                "A2",
+                "A4",
+                "A126"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F103",
+                "F209",
+                "F229",
+                "F128",
+                "F238"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 5",
+                "TAH 2",
+                "TAH 7",
+                "TAH 3"
+            ]
+        }
+    ],
+    "NI": [
+        {
+            "prefix": "NIC",
+            "class": "unknown",
+            "examples": [
+                "NIC-1",
+                "NIC-4",
+                "NIC-2",
+                "NIC-7",
+                "NIC-21B"
+            ]
+        },
+        {
+            "prefix": "NN",
+            "class": "unknown",
+            "examples": [
+                "NN-270",
+                "NN-131",
+                "NN-4",
+                "NN-272",
+                "NN-117"
+            ]
+        }
+    ],
+    "NL": [
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S100",
+                "S102",
+                "S101",
+                "S105",
+                "S112"
+            ]
+        }
+    ],
+    "NP": [
+        {
+            "prefix": "NH",
+            "class": "unknown",
+            "examples": [
+                "NH05",
+                "NH01",
+                "NH09",
+                "NH03",
+                "NH58"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F160",
+                "F207",
+                "F30",
+                "F26",
+                "F42"
+            ]
+        }
+    ],
+    "OM": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D72",
+                "D92",
+                "D86",
+                "D94",
+                "D63"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E11",
+                "E99",
+                "E55",
+                "E311",
+                "E89"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S30",
+                "S42",
+                "S142",
+                "S29",
+                "S18"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M7",
+                "M9",
+                "M100",
+                "M55"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q3",
+                "Q2",
+                "Q5",
+                "Q1",
+                "Q6"
+            ]
+        }
+    ],
+    "PE": [
+        {
+            "prefix": "PE",
+            "class": "unknown",
+            "examples": [
+                "PE-1N",
+                "PE-5N",
+                "PE-3S",
+                "PE-3N",
+                "PE-1S"
+            ]
+        },
+        {
+            "prefix": "CU",
+            "class": "unknown",
+            "examples": [
+                "CU-105",
+                "CU-117",
+                "CU-126",
+                "CU-107",
+                "CU-113"
+            ]
+        },
+        {
+            "prefix": "PU",
+            "class": "unknown",
+            "examples": [
+                "PU-131",
+                "PU-152",
+                "PU-124",
+                "PU-100",
+                "PU-122"
+            ]
+        },
+        {
+            "prefix": "AN",
+            "class": "unknown",
+            "examples": [
+                "AN-110",
+                "AN-107",
+                "AN-112",
+                "AN-103",
+                "AN-104"
+            ]
+        },
+        {
+            "prefix": "PI",
+            "class": "unknown",
+            "examples": [
+                "PI-100",
+                "PI-815",
+                "PI-535",
+                "PI-717",
+                "PI-103"
+            ]
+        },
+        {
+            "prefix": "LI",
+            "class": "unknown",
+            "examples": [
+                "LI-104",
+                "LI-732",
+                "LI-105",
+                "LI-114",
+                "LI-122"
+            ]
+        },
+        {
+            "prefix": "AR",
+            "class": "unknown",
+            "examples": [
+                "AR-117",
+                "AR-116",
+                "AR-743",
+                "AR-118",
+                "AR-109"
+            ]
+        },
+        {
+            "prefix": "LM",
+            "class": "unknown",
+            "examples": [
+                "LM-117",
+                "LM-711",
+                "LM-120",
+                "LM-114",
+                "LM-797"
+            ]
+        },
+        {
+            "prefix": "LA",
+            "class": "unknown",
+            "examples": [
+                "LA-111",
+                "LA-676",
+                "LA-721",
+                "LA-103",
+                "LA-110"
+            ]
+        },
+        {
+            "prefix": "AY",
+            "class": "unknown",
+            "examples": [
+                "AY-103",
+                "AY-101",
+                "AY-102",
+                "AY-500",
+                "AY-116"
+            ]
+        },
+        {
+            "prefix": "HU",
+            "class": "unknown",
+            "examples": [
+                "HU-110",
+                "HU-505",
+                "HU-101",
+                "HU-109",
+                "HU-102"
+            ]
+        },
+        {
+            "prefix": "JU",
+            "class": "unknown",
+            "examples": [
+                "JU-108",
+                "JU-104",
+                "JU-106",
+                "JU-103",
+                "JU-1186"
+            ]
+        },
+        {
+            "prefix": "TA",
+            "class": "unknown",
+            "examples": [
+                "TA-103",
+                "TA-515",
+                "TA-624",
+                "TA-621",
+                "TA-637"
+            ]
+        },
+        {
+            "prefix": "AP",
+            "class": "unknown",
+            "examples": [
+                "AP-102",
+                "AP-112",
+                "AP-104",
+                "AP-113",
+                "AP-962"
+            ]
+        },
+        {
+            "prefix": "AM",
+            "class": "unknown",
+            "examples": [
+                "AM-103",
+                "AM-108",
+                "AM-110",
+                "AM-106",
+                "AM-676"
+            ]
+        },
+        {
+            "prefix": "SM",
+            "class": "unknown",
+            "examples": [
+                "SM-110",
+                "SM-102",
+                "SM-905",
+                "SM-119",
+                "SM-116"
+            ]
+        },
+        {
+            "prefix": "HV",
+            "class": "unknown",
+            "examples": [
+                "HV-108",
+                "HV-116",
+                "HV-110",
+                "HV-121",
+                "HV-119"
+            ]
+        }
+    ],
+    "PF": [
+        {
+            "prefix": "RT",
+            "class": "unknown",
+            "examples": [
+                "RT 1",
+                "RT 2",
+                "RT 20",
+                "RT 91",
+                "RT 130"
+            ]
+        }
+    ],
+    "PH": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH26"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E2",
+                "E1",
+                "E3",
+                "E4",
+                "E5"
+            ]
+        }
+    ],
+    "PK": [
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S-1",
+                "S-7",
+                "S-6",
+                "S-4",
+                "S-34"
+            ]
+        }
+    ],
+    "PT": [
+        {
+            "prefix": "CM",
+            "class": "unknown",
+            "examples": [
+                "CM 1158",
+                "CM 1081",
+                "CM 1231",
+                "CM 1166",
+                "CM 1109"
+            ]
+        }
+    ],
+    "PY": [
+        {
+            "prefix": "PY",
+            "class": "unknown",
+            "examples": [
+                "PY02",
+                "PY01",
+                "PY03",
+                "PY18",
+                "PY07"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D012",
+                "D023",
+                "D067",
+                "D066",
+                "D027"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN12",
+                "RN105",
+                "RN11",
+                "RN86",
+                "RN120"
+            ]
+        },
+        {
+            "prefix": "MS",
+            "class": "unknown",
+            "examples": [
+                "MS-164",
+                "MS-380",
+                "MS-165",
+                "MS-386",
+                "MS-384"
+            ]
+        }
+    ],
+    "QA": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D72",
+                "D92",
+                "D86",
+                "D94",
+                "D63"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E11",
+                "E99",
+                "E55",
+                "E311",
+                "E89"
+            ]
+        },
+        {
+            "prefix": "S",
+            "class": "unknown",
+            "examples": [
+                "S30",
+                "S42",
+                "S142",
+                "S29",
+                "S18"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M7",
+                "M9",
+                "M100",
+                "M55"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q3",
+                "Q2",
+                "Q5",
+                "Q1",
+                "Q6"
+            ]
+        }
+    ],
+    "RS": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M7",
+                "M11",
+                "M3",
+                "M15",
+                "M9"
+            ]
+        }
+    ],
+    "RU": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH6",
+                "AH8",
+                "AH30",
+                "AH61",
+                "AH4"
+            ]
+        }
+    ],
+    "RW": [
+        {
+            "prefix": "DR",
+            "class": "unknown",
+            "examples": [
+                "DR71",
+                "DR51",
+                "DR78",
+                "DR47",
+                "DR39"
+            ]
+        },
+        {
+            "prefix": "NR",
+            "class": "unknown",
+            "examples": [
+                "NR11",
+                "NR4",
+                "NR17",
+                "NR19",
+                "NR1"
+            ]
+        }
+    ],
+    "SD": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A5",
+                "A43"
+            ]
+        }
+    ],
+    "SE": [
+        {
+            "prefix": "O",
+            "class": "unknown",
+            "examples": [
+                "O 574",
+                "O 1960",
+                "O 533",
+                "O 1757",
+                "O 1704"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M 841",
+                "M 1350",
+                "M 854",
+                "M 1136",
+                "M 500"
+            ]
+        },
+        {
+            "prefix": "BD",
+            "class": "unknown",
+            "examples": [
+                "BD 830",
+                "BD 595",
+                "BD 616",
+                "BD 969",
+                "BD 593"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T 690",
+                "T 529",
+                "T 744",
+                "T 823",
+                "T 641"
+            ]
+        },
+        {
+            "prefix": "Y",
+            "class": "unknown",
+            "examples": [
+                "Y 562",
+                "Y 615",
+                "Y 608",
+                "Y 622",
+                "Y 665"
+            ]
+        },
+        {
+            "prefix": "W",
+            "class": "unknown",
+            "examples": [
+                "W 850",
+                "W 841",
+                "W 844",
+                "W 790",
+                "W 635"
+            ]
+        },
+        {
+            "prefix": "U",
+            "class": "unknown",
+            "examples": [
+                "U 693",
+                "U 558",
+                "U 572",
+                "U 631",
+                "U 668"
+            ]
+        },
+        {
+            "prefix": "AC",
+            "class": "unknown",
+            "examples": [
+                "AC 531",
+                "AC 1067",
+                "AC 1052",
+                "AC 1088",
+                "AC 642"
+            ]
+        },
+        {
+            "prefix": "F",
+            "class": "unknown",
+            "examples": [
+                "F 846",
+                "F 993",
+                "F 661",
+                "F 670",
+                "F 659"
+            ]
+        },
+        {
+            "prefix": "AB",
+            "class": "unknown",
+            "examples": [
+                "AB 646",
+                "AB 502",
+                "AB 950",
+                "AB 839",
+                "AB 816"
+            ]
+        },
+        {
+            "prefix": "H",
+            "class": "unknown",
+            "examples": [
+                "H 925",
+                "H 570",
+                "H 504",
+                "H 943",
+                "H 520"
+            ]
+        }
+    ],
+    "SG": [
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E1",
+                "E2",
+                "E8",
+                "E11",
+                "E18"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH150",
+                "AH2",
+                "AH141",
+                "AH18",
+                "AH2(E)"
+            ]
+        },
+        {
+            "prefix": "J",
+            "class": "unknown",
+            "examples": [
+                "J4",
+                "J3",
+                "J10",
+                "J5",
+                "J13"
+            ]
+        },
+        {
+            "prefix": "Q",
+            "class": "unknown",
+            "examples": [
+                "Q229",
+                "Q642",
+                "Q645",
+                "Q13-3",
+                "Q119-2"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P12",
+                "P18",
+                "P15",
+                "P198",
+                "P3"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T5",
+                "T156",
+                "T116",
+                "T9",
+                "T018"
+            ]
+        }
+    ],
+    "SL": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 7"
+            ]
+        }
+    ],
+    "SN": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N 1",
+                "N 3",
+                "N 6",
+                "N 7",
+                "N 4"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1",
+                "TAH 7"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D 03.1.01",
+                "D 520",
+                "D13100",
+                "D13.1.01",
+                "D 206"
+            ]
+        },
+        {
+            "prefix": "WN",
+            "class": "unknown",
+            "examples": [
+                "WN-78",
+                "WN-131",
+                "WN-119",
+                "WN-205",
+                "WN-262"
+            ]
+        },
+        {
+            "prefix": "GMB",
+            "class": "unknown",
+            "examples": [
+                "GMB-48",
+                "GMB-45",
+                "GMB-114",
+                "GMB-111",
+                "GMB-40"
+            ]
+        },
+        {
+            "prefix": "GD",
+            "class": "unknown",
+            "examples": [
+                "GD-01",
+                "GD-44",
+                "GD-17",
+                "GD-58",
+                "GD-10"
+            ]
+        },
+        {
+            "prefix": "HLM",
+            "class": "unknown",
+            "examples": [
+                "HLM-88",
+                "HLM-140",
+                "HLM-100",
+                "HLM-127",
+                "HLM-17"
+            ]
+        },
+        {
+            "prefix": "GY",
+            "class": "unknown",
+            "examples": [
+                "GY-476",
+                "GY-02",
+                "GY-98",
+                "GY-27",
+                "GY-149"
+            ]
+        },
+        {
+            "prefix": "IN",
+            "class": "unknown",
+            "examples": [
+                "IN-12",
+                "IN-15",
+                "IN-04",
+                "IN-11",
+                "IN-14"
+            ]
+        }
+    ],
+    "SS": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A43",
+                "A44",
+                "A1",
+                "A6",
+                "A8"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B41",
+                "B38",
+                "B46",
+                "B71",
+                "B47"
+            ]
+        }
+    ],
+    "ST": [
+        {
+            "prefix": "EN",
+            "class": "primary",
+            "examples": [
+                "EN 2",
+                "EN1",
+                "EN 3",
+                "EN 1"
+            ]
+        },
+        {
+            "prefix": "ES",
+            "class": "secondary",
+            "examples": [
+                "ES1",
+                "ES3",
+                "ES14",
+                "ES 2",
+                "ES2"
+            ]
+        }
+    ],
+    "SV": [
+        {
+            "prefix": "CA",
+            "class": "unknown",
+            "examples": [
+                "CA-2",
+                "CA-1E",
+                "CA-1",
+                "CA-8",
+                "CA-3"
+            ]
+        },
+        {
+            "prefix": "SAL",
+            "class": "unknown",
+            "examples": [
+                "SAL91N",
+                "SAL 37N",
+                "SAL94W",
+                "SAL39W",
+                "SAL 9"
+            ]
+        },
+        {
+            "prefix": "RN",
+            "class": "unknown",
+            "examples": [
+                "RN 4",
+                "RN 5",
+                "RN13W",
+                "RN 20",
+                "RN 2"
+            ]
+        },
+        {
+            "prefix": "LIB",
+            "class": "unknown",
+            "examples": [
+                "LIB 08",
+                "LIB 25",
+                "LIB78N",
+                "LIB 16",
+                "LIB21E"
+            ]
+        },
+        {
+            "prefix": "SAN",
+            "class": "unknown",
+            "examples": [
+                "SAN18W",
+                "SAN59S",
+                "SAN07N",
+                "SAN 14",
+                "SAN15E"
+            ]
+        },
+        {
+            "prefix": "SON",
+            "class": "unknown",
+            "examples": [
+                "SON10E",
+                "SON16S",
+                "SON24S",
+                "SON69E",
+                "SON65W"
+            ]
+        },
+        {
+            "prefix": "AHU",
+            "class": "unknown",
+            "examples": [
+                "AHU15S",
+                "AHU11N",
+                "AHU02S",
+                "AHU28N",
+                "AHU16S"
+            ]
+        },
+        {
+            "prefix": "CHA",
+            "class": "unknown",
+            "examples": [
+                "CHA13N",
+                "CHA 06",
+                "CHA10",
+                "CHA07E",
+                "CHA09"
+            ]
+        },
+        {
+            "prefix": "UNI",
+            "class": "unknown",
+            "examples": [
+                "UNI 19",
+                "UNI 30N",
+                "UNI34E",
+                "UNI 1",
+                "UNI07E"
+            ]
+        },
+        {
+            "prefix": "PAZ",
+            "class": "unknown",
+            "examples": [
+                "PAZ09N",
+                "PAZ 3",
+                "PAZ12N",
+                "PAZ18W",
+                "PAZ11S"
+            ]
+        },
+        {
+            "prefix": "USU",
+            "class": "unknown",
+            "examples": [
+                "USU 45",
+                "USU 14",
+                "USU 9",
+                "USU17S",
+                "USU 3"
+            ]
+        },
+        {
+            "prefix": "SAM",
+            "class": "unknown",
+            "examples": [
+                "SAM39E",
+                "SAM12S",
+                "SAM 16",
+                "SAM 7",
+                "SAM 4"
+            ]
+        },
+        {
+            "prefix": "SAV",
+            "class": "unknown",
+            "examples": [
+                "SAV12E",
+                "SAV 2",
+                "SAV 36",
+                "SAV 1",
+                "SAV19N"
+            ]
+        },
+        {
+            "prefix": "CUS",
+            "class": "unknown",
+            "examples": [
+                "CUS 18",
+                "CUS 17",
+                "CUS12N",
+                "CUS36E",
+                "CUS 11"
+            ]
+        },
+        {
+            "prefix": "CAB",
+            "class": "unknown",
+            "examples": [
+                "CAB19N",
+                "CAB24N",
+                "CAB28N",
+                "CAB20E",
+                "CAB17N"
+            ]
+        },
+        {
+            "prefix": "MOR",
+            "class": "unknown",
+            "examples": [
+                "MOR 9",
+                "MOR 1",
+                "MOR 2",
+                "MOR 8",
+                "MOR26E"
+            ]
+        }
+    ],
+    "SY": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M5",
+                "M4",
+                "M15",
+                "M45",
+                "M10"
+            ]
+        }
+    ],
+    "SZ": [
+        {
+            "prefix": "MR",
+            "class": "unknown",
+            "examples": [
+                "MR3",
+                "MR8",
+                "MR103",
+                "MR19",
+                "MR1"
+            ]
+        },
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D38",
+                "D18",
+                "D50",
+                "D98",
+                "D42"
+            ]
+        }
+    ],
+    "TD": [
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P 28",
+                "P28"
+            ]
+        },
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 3",
+                "TAH3",
+                "TAH 6"
+            ]
+        }
+    ],
+    "TG": [
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N2",
+                "N5",
+                "N8",
+                "N17"
+            ]
+        }
+    ],
+    "TH": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH2",
+                "AH12",
+                "AH123",
+                "AH16",
+                "AH1"
+            ]
+        },
+        {
+            "prefix": "ชม",
+            "class": "unknown",
+            "examples": [
+                "ชม.3029",
+                "ชม.3035",
+                "ชม.3052",
+                "ชม.4032",
+                "ชม.4043"
+            ]
+        },
+        {
+            "prefix": "นบ",
+            "class": "unknown",
+            "examples": [
+                "นบ.3021",
+                "นบ.1020",
+                "นบ.4018",
+                "นบ.3030",
+                "นบ.3019"
+            ]
+        }
+    ],
+    "TJ": [
+        {
+            "prefix": "РБ",
+            "class": "unknown",
+            "examples": [
+                "РБ04",
+                "РБ01",
+                "РБ06",
+                "РБ09",
+                "РБ02"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 123",
+                "E 008",
+                "E 60",
+                "E 009",
+                "E 006"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH7",
+                "AH66",
+                "AH65"
+            ]
+        },
+        {
+            "prefix": "РҶ",
+            "class": "unknown",
+            "examples": [
+                "РҶ068",
+                "РҶ041",
+                "РҶ085",
+                "РҶ043",
+                "РҶ036"
+            ]
+        }
+    ],
+    "TM": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH5",
+                "AH70",
+                "AH78",
+                "AH77",
+                "AH75"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 60",
+                "E 121",
+                "E 003",
+                "E003",
+                "E 40"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M37",
+                "M202",
+                "M2",
+                "M1",
+                "M201"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P-1",
+                "P-35",
+                "P-25",
+                "P-36",
+                "P-15"
+            ]
+        }
+    ],
+    "TN": [
+        {
+            "prefix": "TAH",
+            "class": "unknown",
+            "examples": [
+                "TAH 1"
+            ]
+        }
+    ],
+    "TW": [
+        {
+            "prefix": "南",
+            "class": "unknown",
+            "examples": [
+                "南8",
+                "南134",
+                "南179",
+                "南99",
+                "南182"
+            ]
+        },
+        {
+            "prefix": "彰",
+            "class": "unknown",
+            "examples": [
+                "彰195",
+                "彰129",
+                "彰193",
+                "彰154",
+                "彰55"
+            ]
+        },
+        {
+            "prefix": "雲",
+            "class": "unknown",
+            "examples": [
+                "雲101",
+                "雲86",
+                "雲213",
+                "雲67",
+                "雲12"
+            ]
+        },
+        {
+            "prefix": "中",
+            "class": "unknown",
+            "examples": [
+                "中86",
+                "中59",
+                "中114",
+                "中77",
+                "中79"
+            ]
+        },
+        {
+            "prefix": "高",
+            "class": "unknown",
+            "examples": [
+                "高69",
+                "高36",
+                "高52-1",
+                "高34",
+                "高28"
+            ]
+        },
+        {
+            "prefix": "桃",
+            "class": "unknown",
+            "examples": [
+                "桃53",
+                "桃53-1",
+                "桃3",
+                "桃6",
+                "桃11"
+            ]
+        },
+        {
+            "prefix": "苗",
+            "class": "unknown",
+            "examples": [
+                "苗2",
+                "苗55",
+                "苗8",
+                "苗14",
+                "苗33"
+            ]
+        },
+        {
+            "prefix": "北",
+            "class": "unknown",
+            "examples": [
+                "北88",
+                "北85",
+                "北42",
+                "北91",
+                "北103"
+            ]
+        },
+        {
+            "prefix": "屏",
+            "class": "unknown",
+            "examples": [
+                "屏26",
+                "屏69",
+                "屏45",
+                "屏18",
+                "屏156"
+            ]
+        },
+        {
+            "prefix": "嘉",
+            "class": "unknown",
+            "examples": [
+                "嘉45",
+                "嘉106",
+                "嘉58-1",
+                "嘉40",
+                "嘉64"
+            ]
+        },
+        {
+            "prefix": "投",
+            "class": "unknown",
+            "examples": [
+                "投22",
+                "投54",
+                "投17",
+                "投27",
+                "投64"
+            ]
+        },
+        {
+            "prefix": "宜",
+            "class": "unknown",
+            "examples": [
+                "宜18",
+                "宜5",
+                "宜30",
+                "宜18-2",
+                "宜25"
+            ]
+        },
+        {
+            "prefix": "竹",
+            "class": "unknown",
+            "examples": [
+                "竹22",
+                "竹47",
+                "竹37",
+                "竹16",
+                "竹9"
+            ]
+        },
+        {
+            "prefix": "花",
+            "class": "unknown",
+            "examples": [
+                "花46",
+                "花21",
+                "花9",
+                "花64",
+                "花41"
+            ]
+        },
+        {
+            "prefix": "東",
+            "class": "unknown",
+            "examples": [
+                "東80",
+                "東51",
+                "東8-1",
+                "東90",
+                "東38"
+            ]
+        }
+    ],
+    "TZ": [
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T1",
+                "T3",
+                "T2",
+                "T5",
+                "T7"
+            ]
+        },
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R670",
+                "R599",
+                "R853",
+                "R332",
+                "R153"
+            ]
+        }
+    ],
+    "UA": [
+        {
+            "prefix": "О",
+            "class": "unknown",
+            "examples": [
+                "О-060510",
+                "О-071002",
+                "О-070602",
+                "О-081491",
+                "О-140401"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 40",
+                "E 50",
+                "E 58",
+                "E 105",
+                "E 95"
+            ]
+        },
+        {
+            "prefix": "С",
+            "class": "unknown",
+            "examples": [
+                "С200503",
+                "С141713",
+                "С141418",
+                "С051133",
+                "С140703"
+            ]
+        }
+    ],
+    "UG": [
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A1",
+                "A2",
+                "A7",
+                "A6",
+                "A5"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M3",
+                "M20",
+                "M01"
+            ]
+        },
+        {
+            "prefix": "C",
+            "class": "unknown",
+            "examples": [
+                "C830-01",
+                "C870-03",
+                "C782-02",
+                "C41401",
+                "C171"
+            ]
+        },
+        {
+            "prefix": "KAZO",
+            "class": "unknown",
+            "examples": [
+                "KAZO 3483",
+                "KAZO 3586",
+                "KAZO 2178",
+                "KAZO 2189",
+                "KAZO 1842"
+            ]
+        },
+        {
+            "prefix": "B",
+            "class": "unknown",
+            "examples": [
+                "B150",
+                "B380-01",
+                "B308-01",
+                "B306-01",
+                "B14"
+            ]
+        },
+        {
+            "prefix": "Bwaise I",
+            "class": "unknown",
+            "examples": [
+                "Bwaise I 2584",
+                "Bwaise I 2441",
+                "Bwaise I 2980",
+                "Bwaise I 1773",
+                "Bwaise I 3658"
+            ]
+        },
+        {
+            "prefix": "Block",
+            "class": "unknown",
+            "examples": [
+                "Block 35",
+                "Block 10",
+                "Block 2",
+                "Block 4",
+                "Block 1"
+            ]
+        }
+    ],
+    "UZ": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D105",
+                "D001",
+                "D067",
+                "D020",
+                "D012"
+            ]
+        },
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH5",
+                "AH62",
+                "AH7",
+                "AH63",
+                "AH65"
+            ]
+        },
+        {
+            "prefix": "E",
+            "class": "unknown",
+            "examples": [
+                "E 40",
+                "E 007",
+                "E 60",
+                "E 123",
+                "E 003"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M39",
+                "M37",
+                "M34",
+                "M41",
+                "M37a"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A373",
+                "A380",
+                "A373a",
+                "A376",
+                "A378"
+            ]
+        }
+    ],
+    "VE": [
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R-15",
+                "R-1",
+                "R-14",
+                "R-42",
+                "R-21"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T-1",
+                "T-9",
+                "T-5",
+                "T-10",
+                "T-7"
+            ]
+        },
+        {
+            "prefix": "L",
+            "class": "unknown",
+            "examples": [
+                "L-1",
+                "L-4",
+                "L-3",
+                "L-2",
+                "L-7"
+            ]
+        }
+    ],
+    "VN": [
+        {
+            "prefix": "AH",
+            "class": "unknown",
+            "examples": [
+                "AH1",
+                "AH14",
+                "AH17",
+                "AH15",
+                "AH16"
+            ]
+        },
+        {
+            "prefix": "ĐH",
+            "class": "unknown",
+            "examples": [
+                "ĐH.10",
+                "ĐH.75",
+                "ĐH.36",
+                "ĐH.01",
+                "ĐH.17"
+            ]
+        }
+    ],
+    "WF": [
+        {
+            "prefix": "RT",
+            "class": "tertiary",
+            "examples": [
+                "RT 1",
+                "RT 2",
+                "RT 3",
+                "RT 6",
+                "RT 4"
+            ]
+        }
+    ],
+    "YE": [
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M100",
+                "M45",
+                "M55",
+                "M 55"
+            ]
+        },
+        {
+            "prefix": "N",
+            "class": "unknown",
+            "examples": [
+                "N1",
+                "N4",
+                "N5",
+                "N3",
+                "N6"
+            ]
+        }
+    ],
+    "ZA": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D19",
+                "D384",
+                "D364",
+                "D1200",
+                "D2612"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P341",
+                "P391",
+                "P28",
+                "P483",
+                "P16-4"
+            ]
+        }
+    ],
+    "ZM": [
+        {
+            "prefix": "D",
+            "class": "unknown",
+            "examples": [
+                "D500",
+                "D96",
+                "D104",
+                "D819",
+                "D501"
+            ]
+        },
+        {
+            "prefix": "RD",
+            "class": "unknown",
+            "examples": [
+                "RD498",
+                "RD223",
+                "RD105",
+                "RD409",
+                "RD456"
+            ]
+        },
+        {
+            "prefix": "T",
+            "class": "unknown",
+            "examples": [
+                "T2",
+                "T4",
+                "T3",
+                "T5",
+                "T1"
+            ]
+        },
+        {
+            "prefix": "M",
+            "class": "unknown",
+            "examples": [
+                "M10",
+                "M9",
+                "M8",
+                "M14",
+                "M12"
+            ]
+        }
+    ],
+    "ZW": [
+        {
+            "prefix": "R",
+            "class": "unknown",
+            "examples": [
+                "R2",
+                "R9",
+                "R1",
+                "R3",
+                "R5"
+            ]
+        },
+        {
+            "prefix": "P",
+            "class": "unknown",
+            "examples": [
+                "P1",
+                "P4",
+                "P7",
+                "P5"
+            ]
+        },
+        {
+            "prefix": "A",
+            "class": "unknown",
+            "examples": [
+                "A18",
+                "A14",
+                "A12",
+                "A13",
+                "A15"
+            ]
+        }
+    ]
+}
