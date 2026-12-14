@@ -4,7 +4,7 @@
 // a number again.
 // Run after a deletion, a restoration, a merge (site or reclassification). A renumbering moves the signs
 // with their history, rewrites every reference to them in other signs (panels, related signs, legacy
-// references) and bumps their version, so a page opened before cannot save over the sign now holding
+// references) and in the pending gathering proposals, and bumps their version, so a page opened before cannot save over the sign now holding
 // its old number. No revision is written for it (thousands of signs may shift): the run is logged in
 // `renumberings` and the restore replays it at the same point — it only depends on the database state.
 import { searchText, sortKey } from './db.js';
@@ -71,6 +71,13 @@ function apply(db, moves) {
     const entry = rewrite(JSON.parse(row.data), moves);
     entry.reference = ref;
     update.run(JSON.stringify(entry), sortKey(ref), searchText(entry), ref);
+  }
+  // gatherings still waiting for a moderator name the signs by their references
+  const rows = db.prepare("SELECT id, signs FROM gather_proposals WHERE status='pending'").all();
+  const save = db.prepare('UPDATE gather_proposals SET signs=? WHERE id=?');
+  for (const p of rows) {
+    const refs = JSON.parse(p.signs);
+    if (refs.some((r) => moves.has(r))) save.run(JSON.stringify(rewrite(refs, moves)), p.id);
   }
   const bump = db.prepare('UPDATE signs SET version=? WHERE reference=?');
   for (const [from, to] of moves) bump.run(versions.get(from), to);

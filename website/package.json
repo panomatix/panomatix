@@ -23,7 +23,8 @@
     "fetch-images": "node server/cli.js fetch-images",
     "complete-parameters": "node server/cli.js complete-parameters",
     "prune-designs": "node server/cli.js prune-designs",
-    "apply-changeset": "node server/cli.js apply-changeset"
+    "apply-changeset": "node server/cli.js apply-changeset",
+    "apply-gathering": "node server/cli.js apply-gathering"
   },
   "license": "SEE LICENSE IN ../LICENSE",
   "dependencies": {

@@ -19,6 +19,7 @@ import { applyChangeset } from '../server/changeset.js';
 import { renumberOthers } from '../server/renumber.js';
 import { normalizeEntry, validateEntry } from '../server/validation.js';
 import { jurisdictionsOf } from '../server/routes/designs.js';
+import { applyGathering } from '../server/gathering.js';
 import sharp from 'sharp';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixture.json', import.meta.url), 'utf8'));
@@ -1814,5 +1815,46 @@ describe('order of the designs', () => {
     } finally {
       storeSign(db, JSON.parse(before.data), { version: before.version + 2, userId: null, ts: now(), insert: false });
     }
+  });
+});
+
+describe('gathering plan (tools/gather)', () => {
+  test('sure groups are gathered, likely ones wait for a moderator under their new numbers; a changed sign is left alone', () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, jur, cc) => {
+      const e = { ...structuredClone(tpl), reference, category: 'OTHER-B', name: { en: reference }, relatedSigns: [], legacyReferences: [] };
+      const unit = { countryCode: cc, languages: { en: { code: `${cc}:Z1`, codes: [`${cc}:Z1`], text: null, description: null } }, additional: { top: [], bottom: [] }, osm: { traffic_sign: [] } };
+      e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { [jur]: unit } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+      return { ref: reference, codes: [`${cc}:Z1`] };
+    };
+    const [a, b, c, d] = [make('OTHER:B9801', 'kenya', 'ke'), make('OTHER:B9802', 'ghana', 'gh'), make('OTHER:B9803', 'togo', 'tg'), make('OTHER:B9804', 'benin', 'bj')];
+    const plan = {
+      // the second group names a sign that is no longer what it was: left alone
+      groups: [{ signs: [a, b], score: 0.99 }, { signs: [c, { ref: d.ref, codes: ['bj:Z2'] }], score: 0.99 }],
+      proposals: [{ signs: [c, d], score: 0.7, why: ['arrows differ'] }],
+    };
+    const config = loadConfig({ imagesDir: os.tmpdir() + '/none', viennaImagesDir: os.tmpdir() + '/none' });
+    const dry = applyGathering(db, config, plan, { dryRun: true });
+    assert.deepEqual([dry.groups, dry.gathered, dry.skipped, dry.proposals], [1, 1, 1, 1]);
+    assert.equal(db.prepare('SELECT deleted FROM signs WHERE reference=?').get('OTHER:B9802').deleted, 0, 'a dry run changes nothing');
+
+    const r = applyGathering(db, config, plan);
+    assert.deepEqual([r.groups, r.gathered, r.skipped, r.proposals], [1, 1, 1, 1]);
+    const holder = (code) => db.prepare('SELECT reference FROM signs WHERE deleted=0 AND data LIKE ?').get(`%"${code}"%`).reference;
+    assert.equal(holder('ke:Z1'), holder('gh:Z1'));
+    const pending = db.prepare("SELECT * FROM gather_proposals WHERE status='pending' ORDER BY id DESC").get();
+    assert.deepEqual(JSON.parse(pending.signs).sort(), [holder('tg:Z1'), holder('bj:Z1')].sort());
+    assert.match(pending.comment, /arrows differ/);
+    assert.equal(pending.proposed_by, null, 'proposed by the automatic comparison');
+
+    // a later renumbering moves the proposal with its signs
+    transaction(db, () => {
+      db.prepare('UPDATE signs SET country_count=99 WHERE reference=?').run(holder('bj:Z1'));
+      renumberOthers(db, ['B']);
+    });
+    assert.deepEqual(JSON.parse(db.prepare('SELECT signs FROM gather_proposals WHERE id=?').get(pending.id).signs).sort(), [holder('tg:Z1'), holder('bj:Z1')].sort());
   });
 });

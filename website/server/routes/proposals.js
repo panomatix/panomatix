@@ -2,7 +2,9 @@
 //   POST /api/v1/gather-proposals {signs: [refs], comment?}   any signed-in user: propose gathering these signs
 //        (checked now as gather does: OTHER signs and at most one Convention sign, not deleted, one category;
 //        the same set cannot wait twice).
-//   GET  /api/v1/gather-proposals                               moderators: the pending proposals, with their signs
+//   GET  /api/v1/gather-proposals                               moderators: the 100 first pending proposals (oldest
+//        first), with their signs, and how many are pending. Those of the automatic comparison (tools/gather)
+//        have no proposer: `automatic`.
 //   POST /api/v1/gather-proposals/{id}/accept {}               moderators: gather them (as gather does; the history
 //        names the proposer). A sign deleted or changed since the proposal refuses it: the proposal stays pending.
 //   POST /api/v1/gather-proposals/{id}/reject {}               moderators: the proposal is closed, nothing changes.
@@ -15,6 +17,7 @@ import { coverPicture } from '../design-order.js';
 import { cleanComment, loadRow, writable } from './units.js';
 
 const MAX_SIGNS = 30;
+const PAGE = 100;
 
 /** The rules a gathering must meet (see gatherOrder), checked when it is proposed and again when it is accepted. */
 function checkGatherable(ctx, refs) {
@@ -47,10 +50,11 @@ export function registerProposalRoutes(router) {
 
   router.add('GET', '/api/v1/gather-proposals', (ctx) => {
     requireUser(ctx, 'moderator');
-    const rows = ctx.db.prepare(`SELECT p.id, p.signs, p.comment, p.created_at, u.display_name AS proposed_by
-      FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.status='pending' ORDER BY p.created_at`).all();
+    const rows = ctx.db.prepare(`SELECT p.id, p.signs, p.comment, p.created_at, p.proposed_by AS proposer_id, u.display_name AS proposed_by
+      FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.status='pending' ORDER BY p.created_at, p.id LIMIT ?`).all(PAGE);
+    const { total } = ctx.db.prepare("SELECT COUNT(*) AS total FROM gather_proposals WHERE status='pending'").get();
     const items = rows.map((p) => ({
-      id: p.id, comment: p.comment, created_at: p.created_at, proposed_by: p.proposed_by ?? null,
+      id: p.id, comment: p.comment, created_at: p.created_at, proposed_by: p.proposed_by ?? null, automatic: p.proposer_id === null,
       signs: JSON.parse(p.signs).map((reference) => {
         const row = ctx.db.prepare('SELECT category, data, deleted FROM signs WHERE reference=?').get(reference);
         if (!row) return { reference, missing: true };
@@ -61,7 +65,7 @@ export function registerProposalRoutes(router) {
         };
       }),
     }));
-    send(ctx, 200, { items });
+    send(ctx, 200, { items, total });
   });
 
   const decide = (status) => (ctx) => {

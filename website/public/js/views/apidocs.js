@@ -43,7 +43,7 @@ const ENDPOINTS = [
     ['POST', '/api/v1/admin/backups', 'Administrators. Write the changes since the last backup and a full snapshot now.'],
     ['GET', '/api/v1/admin/backups/files/{name}', 'Administrators. Download one backup file.'],
     ['POST', '/api/v1/gather-proposals', '{signs: [references], comment?} — any signed-in user. Proposes gathering near-identical signs (OTHER signs and at most one Convention sign); a moderator confirms or refuses it. One pending proposal per set of signs.'],
-    ['GET', '/api/v1/gather-proposals', 'Moderators. The pending proposals, with their signs.'],
+    ['GET', '/api/v1/gather-proposals', 'Moderators. The first 100 pending proposals (oldest first), with their signs, and their total number.'],
     ['POST', '/api/v1/gather-proposals/{id}/accept', 'Moderators. Gathers the signs as the proposal says; refused if a sign was deleted or changed since.'],
     ['POST', '/api/v1/gather-proposals/{id}/reject', 'Moderators. Closes the proposal; nothing changes.'],
     ['GET', '/api/v1/duplicates', 'Moderators. Every group of near-identical signs in the database, around the sign the others would join (a Convention sign when there is one); each member says why and whether it is sure.'],
