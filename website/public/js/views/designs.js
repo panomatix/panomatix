@@ -25,7 +25,14 @@ export function lookText(l) {
 const sameLook = (a, b) => LOOK.every((k) => (a[k] ?? null) === (b[k] ?? null));
 
 /** A design no version of the Convention draws: on a Convention sign, it says so. */
-export const isUnofficial = (ref, d) => ref.startsWith('VIENNA') && !d.versions?.length;
+/** Design i of a Convention sign that the Convention does not draw: no official model shows its look (a sign
+ *  without any official model: no Convention version given). `sign` is the sign as the API sends it. */
+export const isUnofficial = (sign, i) => {
+  if (!sign.data.reference.startsWith('VIENNA')) return false;
+  const models = sign.vienna_images ?? [];
+  if (models.length) return !models.some((im) => im.designs.includes(i));
+  return !sign.data.officialSign.designs[i]?.versions?.length;
+};
 
 // --- Add a design ------------------------------------------------------------------------------
 
@@ -131,7 +138,7 @@ export async function openMergeDialog(sign, { imageOf }) {
     const designs = target.data.officialSign.designs;
     const official = target.vienna_images ?? [];
     const designImage = (d, i) => official.find((im) => im.designs.includes(i))?.url ?? imageOf(d.jurisdictions, target.images);
-    const optionLabel = (d, i) => `${t('Design {n}', { n: i + 1 })} — ${lookText(d)}${isUnofficial(into, d) ? ` (${t('unofficial')})` : ''}`;
+    const optionLabel = (d, i) => `${t('Design {n}', { n: i + 1 })} — ${lookText(d)}${isUnofficial(target, i) ? ` (${t('unofficial')})` : ''}`;
     const options = (look) => [
       h('option', { value: '' }, t('Leave it here')),
       designs.map((d, i) => h('option', { value: String(i) }, optionLabel(d, i))),
@@ -174,14 +181,14 @@ export async function openMergeDialog(sign, { imageOf }) {
         const r = await post(`${signPath(ref)}/merge`, { version: sign.version, into, into_version: target.version, assignments, comment: comment.value });
         toast(r.deleted ? t('Merged: {ref} is deleted.', { ref }) : t('{n} national sign(s) moved.', { n: r.moved }));
         close();
-        navigate(signHref(r.reference)); // the numbers of the OTHER signs may have changed
+        navigate(signHref(r.deleted ? r.reference : r.from ?? ref)); // stay unless emptied; OTHER numbers may have changed
       } catch (err) { toast(err.message, 'error'); }
     };
     body.replaceChildren(
       h('p', {}, h('a', { href: signHref(into) }, h('code.ref', {}, into)), ' — ', displayName(target.data.name)),
       h('div.loc-grid', {}, designs.map((d, i) => h('div.loc-card', {},
         designImage(d, i) ? h('img', { src: designImage(d, i), alt: '' }) : null,
-        h('span.loc-label', {}, t('Design {n}', { n: i + 1 }), isUnofficial(into, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
+        h('span.loc-label', {}, t('Design {n}', { n: i + 1 }), isUnofficial(target, i) ? h('span.badge.warn', {}, t('unofficial')) : null),
         h('span.loc-props', {}, lookText(d)),
         h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))),
       h('h4', {}, t('Where each national sign goes')),
@@ -223,7 +230,7 @@ export function openEditDesignDialog(sign, i, voc) {
     } catch (err) { toast(err.message, 'error'); }
   };
   const { close } = modal('dialog.wide', t('Edit design {n}', { n: i + 1 }),
-    d.versions?.length ? h('p.banner', {}, t('The Convention draws this design: its official model is found by its look. Change it only to correct a mistake.')) : null,
+    ref.startsWith('VIENNA') && !isUnofficial(sign, i) ? h('p.banner', {}, t('The Convention draws this design: its official model is found by its look. Change it only to correct a mistake.')) : null,
     h('h4', {}, t('Look')),
     h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, k.replace(/_/g, ' ')), selects[k]))),
     h('label.row', {}, mirrored, ' ', t('mirrored')),
@@ -260,7 +267,7 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       },
     },
     imageFor(d, k) ? h('img', { src: imageFor(d, k), alt: '' }) : null,
-    h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(tRef, d) ? h('span.badge.warn', {}, t('unofficial')) : null),
+    h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(target, k) ? h('span.badge.warn', {}, t('unofficial')) : null),
     h('span.loc-props', {}, lookText(d)),
     h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))).filter(Boolean));
     if (!cards.children.length) cards.append(h('p.muted', {}, t('This sign has no other design.')));
@@ -298,7 +305,8 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
         : await post(`${signPath(ref)}/designs/${i}/move`, { version: sign.version, to: tRef, to_version: target.version, into: chosen, comment: comment.value });
       toast(t('Designs merged.'));
       close();
-      navigate(`${signHref(r.reference)}?tab=${r.loc}`);
+      // into another sign: stay on this one, unless it is now empty (deleted)
+      navigate(own || r.deleted ? `${signHref(r.reference)}?tab=${r.loc}` : signHref(r.from ?? ref));
     } catch (err) { toast(err.message, 'error'); }
   };
   const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: i + 1 }),
@@ -395,7 +403,8 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
       const r = await post(`${signPath(ref)}/designs/${i}/move`, body);
       toast(t('Design moved.'));
       close();
-      navigate(`${signHref(r.reference)}?tab=${r.loc}`);
+      // stay on this sign (its OTHER number may have changed), unless it is now empty (deleted)
+      navigate(r.deleted ? `${signHref(r.reference)}?tab=${r.loc}` : signHref(r.from ?? ref));
     } catch (err) { toast(err.message, 'error'); }
   };
   const { close } = modal('dialog.wide', t('Move design {n} to another sign', { n: i + 1 }),

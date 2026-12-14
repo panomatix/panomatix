@@ -56,9 +56,19 @@ export function designSuggestions(ctx, entry) {
   return [...found.values()].sort((a, b) => b.signs.length - a.signs.length).map((s) => ({ ...s, count: s.signs.length, signs: s.signs.slice(0, 5) }));
 }
 
-/** The designs the Convention draws (their official pictures are tied to their look) are moderators' business. */
-function mayChange(user, row, d, what) {
-  if (row.reference.startsWith('VIENNA') && d.versions?.length && !['moderator', 'admin'].includes(user.role)) {
+/** Is design i of a Convention sign drawn by the Convention? It is when an official model shows its look; a sign
+ *  without any official model falls back on the versions of the Convention given to the design. */
+export function isOfficialDesign(ctx, reference, entry, i) {
+  if (!reference.startsWith('VIENNA')) return false;
+  const models = ctx.vienna.get(reference, entry);
+  if (models.length) return models.some((im) => im.designs.includes(i));
+  return Boolean(entry.officialSign?.designs?.[i]?.versions?.length);
+}
+
+/** The designs the Convention draws (their official pictures are tied to their look) are moderators' business;
+ *  any other design (e.g. one only some countries use) is open to contributors. */
+function mayChange(ctx, user, row, entry, i, what) {
+  if (isOfficialDesign(ctx, row.reference, entry, i) && !['moderator', 'admin'].includes(user.role)) {
     throw new ApiError(403, 'forbidden', `A design drawn by the Convention can only be ${what} by a moderator.`);
   }
 }
@@ -106,7 +116,7 @@ export function registerDesignRoutes(router) {
       const designs = entry.officialSign?.designs ?? [];
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
-      mayChange(user, row, d, 'changed');
+      mayChange(ctx, user, row, entry, index, 'changed');
       const before = JSON.stringify(d);
       const look = lookOf(d);
       if (body.labels && typeof body.labels === 'object') {
@@ -154,7 +164,7 @@ export function registerDesignRoutes(router) {
       const designs = entry.officialSign?.designs ?? [];
       const src = Number.isInteger(index) ? designs[index] : null;
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
-      mayChange(user, row, src, 'moved');
+      mayChange(ctx, user, row, entry, index, 'moved');
       // the design as it is, without the Convention versions: the target sign does not draw it
       const moving = { ...structuredClone(src), versions: [] };
       let tRow = null;
@@ -236,7 +246,7 @@ export function registerDesignRoutes(router) {
       const dst = Number.isInteger(into) ? designs[into] : null;
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       if (!dst) throw new ApiError(400, 'unknown_design', `${row.reference} has no design ${Number(into) + 1}.`);
-      mayChange(user, row, src, 'merged');
+      mayChange(ctx, user, row, entry, index, 'merged');
       const { added, merged } = absorbDesign(dst, src);
       designs.splice(index, 1);
       const left = into > index ? into - 1 : into;
@@ -267,7 +277,7 @@ export function registerDesignRoutes(router) {
       const designs = entry.officialSign?.designs ?? [];
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
-      mayChange(user, row, d, 'removed');
+      mayChange(ctx, user, row, entry, index, 'removed');
       const units = Object.entries(d.jurisdictions ?? {});
       let where = '';
       if (units.length && national === 'move') {

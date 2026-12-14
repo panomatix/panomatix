@@ -821,3 +821,25 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .kind-row { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem 11rem auto auto auto; gap: 8px; align-items: center; }
 .kind-row code { max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kind-row input { margin: 0; }
+
+/* API page */
+.apidocs .lead { font-size: 1.1rem; }
+.apidocs .api-toc { background: var(--surface-2); border-radius: var(--radius); padding: 14px 18px; margin: 16px 0 8px; }
+.apidocs .api-toc ol { margin: 6px 0 0; padding-left: 20px; columns: 2; }
+.apidocs section[id] { scroll-margin-top: 80px; }
+.apidocs h3 { margin-top: 24px; }
+.apidocs table.api { table-layout: fixed; width: 100%; }
+.apidocs table.api td:first-child { width: 80px; }
+.apidocs table.api td:nth-child(2) { width: 38%; overflow-wrap: anywhere; }
+
+/* design title and its "unofficial" badge: aligned, with a gap */
+.tabpanel-head h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.tabpanel-head h3 .badge { margin: 0; padding: 2px 8px; line-height: 1.4; font-size: .72rem; }
+
+/* image from a Wikipedia link, under the pictures of a code */
+.im-row { flex-wrap: wrap; }
+.im-row .im-strip { flex: 1; }
+.im-row .im-link { flex-basis: 100%; gap: 8px; }
+.im-row .im-link input { flex: 1; min-width: 0; }
+.im-row .im-link input { padding: 6px 10px; font-size: .85rem; min-height: 32px; }
+.im-row .im-link { align-items: center; }

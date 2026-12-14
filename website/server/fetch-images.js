@@ -22,14 +22,14 @@ const isCommons = (u) => {
 };
 
 /** Commons' PNG rendering of an SVG file (used when the SVG itself is refused, e.g. it declares entities). */
-function pngRendering(url) {
-  const m = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+\.svg)$/i.exec(url);
-  return m ? `https://upload.wikimedia.org/wikipedia/commons/thumb/${m[1]}/${m[2]}/${m[3]}/1024px-${m[3]}.png` : null;
+export function pngRendering(url) {
+  const m = /^https:\/\/upload\.wikimedia\.org\/wikipedia\/([a-z0-9-]+)\/([0-9a-f])\/([0-9a-f]{2})\/([^/]+\.svg)$/i.exec(url);
+  return m ? `https://upload.wikimedia.org/wikipedia/${m[1]}/thumb/${m[2]}/${m[3]}/${m[4]}/1024px-${m[4]}.png` : null;
 }
 
-class SlowDown extends Error {}
+export class SlowDown extends Error {}
 
-async function download(url, config) {
+export async function download(url, config) {
   const res = await fetch(url, {
     headers: { 'User-Agent': `Panomatix/1.0 (+${config.publicUrl}; fills in missing road sign pictures)`, Accept: 'image/*' },
     signal: AbortSignal.timeout(30_000),

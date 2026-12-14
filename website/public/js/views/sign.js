@@ -162,6 +162,18 @@ function parameterLine(parameters, hide = [], kinds = null) {
   return parts.length ? h('span.tile-params', {}, parts) : null;
 }
 
+/** After national signs moved away from `ref`: stay on its page, unless it has no national sign left. */
+export const afterMove = (ref) => async (r) => {
+  try {
+    if (r?.reference && r.reference !== ref) {
+      const left = (await get(signPath(ref))).data;
+      const n = [...(left.officialSign?.designs ?? []), ...(left.relatedSigns ?? [])].reduce((k, c) => k + Object.keys(c.jurisdictions ?? {}).length, 0);
+      if (!n) { navigate(`${signHref(r.reference)}${r.loc ? `?tab=${r.loc}` : ''}`); return; }
+    }
+  } catch { /* stay */ }
+  navigate(`#${currentPath()}`);
+};
+
 function unitTile(ctx, loc, where, jurKey, jur, { hide = [] } = {}) {
   const code = mainCode(jur);
   const img = codesOf(jur).map((c) => ctx.images[c]?.[0]).find(Boolean);
@@ -178,7 +190,7 @@ function unitTile(ctx, loc, where, jurKey, jur, { hide = [] } = {}) {
     actions: editable ? [
       h('button.btn.danger', { type: 'button', onclick: then(async () => { if (await removeUnit(ctx.ref, loc, jurKey)) reload(); }) }, icon('trash'), t('Remove')),
       others > 0 ? h('button.btn', { type: 'button', onclick: then(() => openVariantsDialog(ctx.ref, loc, jurKey, { onSaved: reload })) }, icon('layers'), t('Variants ({n})', { n: others + 1 })) : null,
-      h('button.btn', { type: 'button', title: t('Move to another design, related sign or sign'), onclick: then(() => openMoveDialog(ctx.ref, loc, jurKey, { onMoved: reload })) }, icon('move'), t('Move')),
+      h('button.btn', { type: 'button', title: t('Move to another design, related sign or sign'), onclick: then(() => openMoveDialog(ctx.ref, loc, jurKey, { onMoved: afterMove(ctx.ref) })) }, icon('move'), t('Move')),
       h('button.btn.primary', { type: 'button', onclick: then(edit) }, icon('edit'), t('Edit')),
     ] : null,
   });
@@ -275,7 +287,7 @@ function tilesGrid(ctx, loc, where, jurs, props) {
   const count = h('strong', {});
   const moveBtn = h('button.btn.primary', {
     type: 'button',
-    onclick: () => openMoveManyDialog(ctx.ref, loc, [...picked], { onMoved: () => navigate(`#${currentPath()}`) }).catch((err) => toast(err.message, 'error')),
+    onclick: () => openMoveManyDialog(ctx.ref, loc, [...picked], { onMoved: afterMove(ctx.ref) }).catch((err) => toast(err.message, 'error')),
   }, icon('move'), t('Move'));
   const tiles = () => [...grid.querySelectorAll('article.tile')];
   const sync = () => {
@@ -380,14 +392,14 @@ function wikidataOf(ctx, where = null, i = 0) {
 function designPanel(ctx, d, i) {
   const official = ctx.official.filter((im) => im.designs.includes(i));
   const national = official.length ? null : firstImage(d.jurisdictions, ctx.images);
-  const mayChange = ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.ref, d) || can('moderator'));
+  const mayChange = ctx.editable && (!ctx.ref.startsWith('VIENNA') || isUnofficial(ctx.sign, i) || can('moderator'));
   return [
     h('div.tabpanel-head', {},
       official.length || national ? h('div.tab-models', {}, official.length
         ? official.map((im) => downloadable(h('img', { src: im.url, alt: im.name, title: t('Official model (Vienna Convention)') }), im.url))
         : downloadable(h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') }), national)) : null,
       h('div', {},
-        h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.ref, d) ? h('span.badge.warn', { title: t('No version of the Convention draws this design: some countries use it.') }, t('unofficial')) : null),
+        h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.sign, i) ? h('span.badge.warn', { title: t('No official model of the Convention shows this design: some countries use it.') }, t('unofficial')) : null),
         h('p.design-look', {}, lookText(d) || '—'),
         h('p.small.muted', {},
           t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—',
@@ -512,7 +524,7 @@ export async function viewSign(ref) {
   const heroImg = h('img.hero-img', { src: hero, alt: displayName(d.name) || ref, title: displayName(d.name) });
 
   const designItems = designs.map((x, i) => ({
-    key: `d${i}`, label: isUnofficial(ref, x) ? `${t('Design {n}', { n: i + 1 })} · ${t('unofficial')}` : t('Design {n}', { n: i + 1 }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
+    key: `d${i}`, label: isUnofficial(s, i) ? `${t('Design {n}', { n: i + 1 })} · ${t('unofficial')}` : t('Design {n}', { n: i + 1 }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
     image: ctx.official.find((im) => im.designs.includes(i))?.url ?? firstImage(x.jurisdictions, s.images),
     render: () => designPanel(ctx, x, i),
   }));

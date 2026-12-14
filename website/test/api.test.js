@@ -1055,10 +1055,20 @@ describe('deleting a design', () => {
     assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium']]);
     const hist = JSON.stringify((await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}/revisions`)).data);
     assert.ok(hist.includes('Design 1 removed (1 national sign(s) moved to design 1)'));
+    const q1 = r.data.reference;
     // a design the Convention draws: not for contributors
     const v = (await sign(c, 'VIENNA:B-01.1')).data;
     assert.equal((await c.req('DELETE', '/api/v1/signs/VIENNA%3AB-01.1/designs/1', { version: v.version, national: 'move', to: 'd0' })).status, 403);
-    db.prepare('DELETE FROM signs WHERE reference=?').run(r.data.reference);
+    // a design that no official model shows is open to contributors, even if Convention versions were given to it
+    const b = JSON.parse(db.prepare('SELECT data FROM signs WHERE reference=?').get('VIENNA:B-01.1').data);
+    b.officialSign.designs.push({ ...structuredClone(b.officialSign.designs[1]), shape: 'square', background_color: 'blue', jurisdictions: {} });
+    db.prepare('UPDATE signs SET data=? WHERE reference=?').run(JSON.stringify(b), 'VIENNA:B-01.1');
+    const w = (await sign(c, 'VIENNA:B-01.1')).data;
+    assert.deepEqual(w.vienna_images.flatMap((im) => im.designs).includes(2), false);
+    r = await c.req('DELETE', '/api/v1/signs/VIENNA%3AB-01.1/designs/2', { version: w.version, national: 'delete' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal((await sign(c, 'VIENNA:B-01.1')).data.data.officialSign.designs.length, 2);
+    db.prepare('DELETE FROM signs WHERE reference=?').run(q1);
   });
 });
 
@@ -1319,5 +1329,44 @@ describe('moving several countries', () => {
     assert.equal(s.officialSign.designs.length, 1);
     assert.deepEqual(Object.keys(s.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium', 'chile']);
     db.prepare("DELETE FROM signs WHERE reference='OTHER:MM1'").run();
+  });
+});
+
+describe('pictures from a Wikipedia link', () => {
+  test('a file page, an image viewer link or a thumbnail gives the original file, filed like an upload', async () => {
+    const code = fixture.find((x) => x.reference === 'VIENNA:B-01.1').officialSign.designs[0].jurisdictions.austria.languages.de.code;
+    const real = globalThis.fetch;
+    const asked = [];
+    globalThis.fetch = async (url, opts) => {
+      const u = new URL(String(url));
+      if (!/wikipedia\.org|wikimedia\.org/.test(u.host)) return real(url, opts);
+      asked.push(u.host + u.pathname + (u.searchParams.get('titles') ? ` ${u.searchParams.get('titles')}` : ''));
+      if (u.pathname === '/w/api.php') {
+        const found = u.searchParams.get('titles') !== 'Fichier:Nothing.svg';
+        return Response.json({ query: { pages: [found ? { imageinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Stop_sign.svg', size: 500, mime: 'image/svg+xml' }] } : { missing: true }] } });
+      }
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>', { headers: { 'Content-Type': 'image/svg+xml' } });
+    };
+    try {
+      const c = new Client();
+      await signUp(c, 'wiki@example.org', 'Wiki', 'wiki long password');
+      // the image viewer of an article: the file is looked up on that wiki
+      let r = await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://fr.wikipedia.org/wiki/Panneau#/media/Fichier:Stop_sign.svg' });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      assert.equal(r.data.source, 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Stop_sign.svg');
+      assert.equal(r.data.images[0], r.data.url); // it becomes the main picture
+      assert.ok(asked.includes('fr.wikipedia.org/w/api.php Fichier:Stop sign.svg'), asked.join('\n'));
+      // a thumbnail: its original is downloaded directly
+      asked.length = 0;
+      r = await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Stop_sign.svg/120px-Stop_sign.svg.png' });
+      assert.equal(r.status, 201, JSON.stringify(r.data));
+      assert.deepEqual(asked, ['upload.wikimedia.org/wikipedia/commons/a/ab/Stop_sign.svg']);
+      // not an image, not Wikimedia, unknown code
+      assert.equal((await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://fr.wikipedia.org/wiki/Fichier:Nothing.svg' })).data.error.code, 'not_an_image');
+      assert.equal((await c.req('POST', '/api/v1/images/from-url', { code, url: 'https://example.org/wiki/File:x.svg' })).data.error.code, 'invalid_url');
+      assert.equal((await c.req('POST', '/api/v1/images/from-url', { code: 'zz:NOPE', url: 'https://commons.wikimedia.org/wiki/File:x.svg' })).status, 404);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });

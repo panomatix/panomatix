@@ -600,7 +600,28 @@ function imageManager(codes, images, redraw) {
       }));
     };
     get(`/api/v1/images?code=${encodeURIComponent(code)}&all=1`).then((r) => draw(r.all ?? [])).catch((err) => strip.replaceChildren(h('span.error.small', {}, err.message)));
-    return h('div.im-row', {}, codes.length > 1 ? h('code.im-code', {}, code) : null, strip);
+    // or take the picture from its Wikipedia / Wikimedia Commons link
+    const link = h('input', { type: 'url', placeholder: t('Link of the image on Wikipedia or Wikimedia Commons'), autocomplete: 'off' });
+    const fetchBtn = h('button.btn.small', { type: 'button' }, icon('download'), t('Get the image'));
+    const fetchIt = async () => {
+      const url = link.value.trim();
+      if (!url) { link.focus(); return; }
+      fetchBtn.disabled = true;
+      fetchBtn.textContent = t('Downloading…');
+      try {
+        const r = await post('/api/v1/images/from-url', { code, url });
+        images[code] = r.images;
+        draw(r.all);
+        redraw();
+        link.value = '';
+        toast(t('Image taken from Wikimedia.'));
+      } catch (err) { toast(err.message, 'error'); }
+      fetchBtn.disabled = false;
+      fetchBtn.replaceChildren(icon('download'), t('Get the image'));
+    };
+    fetchBtn.addEventListener('click', fetchIt);
+    link.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchIt(); } });
+    return h('div.im-row', {}, codes.length > 1 ? h('code.im-code', {}, code) : null, strip, h('div.row.im-link', {}, link, fetchBtn));
   };
   box.append(...codes.map(row));
   return box;

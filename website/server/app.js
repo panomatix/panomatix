@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { APP_CSP, Router, baseHeaders, parseCookies, send, sendError, serveFile } from './http.js';
 import { ImageIndex, ViennaIndex, registerFlagRoute, registerImageRoutes, registerViennaMediaRoute } from './images.js';
+import { registerWikimediaImageRoute } from './routes/wikimedia-image.js';
 import { createMailer } from './mail.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCompareRoutes } from './routes/compare.js';
@@ -34,6 +35,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerKindRoutes(router);
   registerWikidataRoutes(router);
   registerImageRoutes(router);
+  registerWikimediaImageRoute(router);
   registerViennaMediaRoute(router);
   registerFlagRoute(router);
 
