@@ -843,3 +843,11 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .im-row .im-link input { flex: 1; min-width: 0; }
 .im-row .im-link input { padding: 6px 10px; font-size: .85rem; min-height: 32px; }
 .im-row .im-link { align-items: center; }
+
+/* sign name and its rename button */
+.sign-title { display: flex; align-items: flex-start; gap: 10px; }
+.sign-title .icon-only { margin-top: 10px; padding: 4px 8px; }
+.name-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.name-form .row { gap: 10px; align-items: center; }
+.name-form code.lang { width: 2.5rem; }
+.name-form input { flex: 1; }

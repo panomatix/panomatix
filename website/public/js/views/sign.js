@@ -5,7 +5,7 @@ import { can, countries, del, get, post, put, session, signPath, vocab } from '.
 import { add, confirmDialog, downloadLink, downloadable, flag, fmtDate, h, setDownload, signHref, toast } from '../dom.js';
 import { currentPath, navigate } from '../app.js';
 import { displayName } from './list.js';
-import { addUnit, codesOf, mainCode, openMoveDialog, openMoveManyDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
+import { addUnit, codesOf, mainCode, modal, openMoveDialog, openMoveManyDialog, openUnitEditor, openUnitInfo, openVariantsDialog, panelChip, panelCount, panelPicsOf, panelStack, pretty, removeUnit, signWithPanels } from './unit.js';
 import { lang, t } from '../i18n.js';
 import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
@@ -60,6 +60,31 @@ const firstImage = (jurs, imgs) => {
   for (const [, j] of sorted) for (const c of [mainCode(j), ...codesOf(j)]) if (imgs[c]?.length) return imgs[c][0];
   return null;
 };
+
+// --- name of the sign ----------------------------------------------------------------------------
+
+/** Rename a sign: its name in each language (the languages of the site, plus those it already has). */
+function openRenameDialog(s) {
+  const ref = s.data.reference;
+  const old = s.data.name ?? {};
+  const langs = [...new Set(['en', 'fr', 'de', 'es', ...Object.keys(old)])];
+  const inputs = langs.map((l) => [l, h('input', { type: 'text', maxlength: 4000, value: old[l] ?? '', placeholder: t('Name') })]);
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const name = Object.fromEntries(inputs.map(([l, i]) => [l, i.value.trim()]).filter(([, v]) => v));
+    if (!Object.keys(name).length) { toast(t('Give the name in at least one language.'), 'error'); return; }
+    try {
+      await put(signPath(ref), { version: s.version, data: { ...s.data, name }, comment: comment.value || `Renamed: ${name.en ?? Object.values(name)[0]}` });
+      toast(t('Saved'));
+      close();
+      navigate(`#${currentPath()}`);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog', t('Rename {ref}', { ref }),
+    h('div.name-form', {}, inputs.map(([l, i]) => h('label.row', {}, h('code.lang', {}, l), i))),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Save'))));
+  inputs.find(([l]) => l === lang)?.[1].focus();
+}
 
 // --- "More information" --------------------------------------------------------------------
 
@@ -547,7 +572,9 @@ export async function viewSign(ref) {
     h('header.sign-hero', {},
       hero ? downloadable(heroImg, hero) : null,
       h('div.hero-id', {},
-        h('h1.sign-name', {}, displayName(d.name) || ref),
+        h('div.sign-title', {},
+          h('h1.sign-name', {}, displayName(d.name) || ref),
+          ctx.editable ? h('button.btn.small.icon-only', { type: 'button', title: t('Rename'), 'aria-label': t('Rename'), onclick: () => openRenameDialog(s) }, icon('edit')) : null),
         h('code.ref.big', {}, ref),
         h('p.hero-stats', {},
           h('span', {}, icon('globe'), ' ', t('{n} countries', { n: new Set([...designs, ...(d.relatedSigns ?? [])].flatMap((x) => Object.values(x.jurisdictions ?? {}).map((j) => j.countryCode))).size })),
