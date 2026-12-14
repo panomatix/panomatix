@@ -377,15 +377,17 @@ function tilesGrid(ctx, loc, where, jurs, props) {
 
 /** Every official picture of the Convention for this sign, under the big one: a click shows it in
  *  place of the big picture; the designs it belongs to are named (or flagged when none matches). */
-/** A button shown once the OTHER signs that are most likely the same as this one are found (none: nothing). */
+/** A button shown once the signs that are most likely the same as this one are found (none: nothing): OTHER signs,
+ *  and for an OTHER sign the Convention sign it most likely is. */
 function nearDuplicatesButton(s) {
   const slot = h('span.contents');
+  const moderator = can('moderator');
   get(`${signPath(s.data.reference)}/near-duplicates`).then(({ items }) => {
     if (!items.length) return;
     slot.append(h('button.btn', {
-      type: 'button', title: t('Signs of the same category that are most likely this same sign'),
-      onclick: () => openGatherDialog(s, items),
-    }, icon('layers'), t('Near-identical signs ({n})', { n: items.length })));
+      type: 'button', title: moderator ? t('Signs of the same category that are most likely this same sign') : t('Ask a moderator to gather the signs that are most likely this same sign'),
+      onclick: () => openGatherDialog(s, items, { propose: !moderator }),
+    }, icon('layers'), moderator ? t('Near-identical signs ({n})', { n: items.length }) : t('Propose a gathering ({n})', { n: items.length })));
   }).catch(() => {});
   return slot;
 }
@@ -623,7 +625,7 @@ export async function viewSign(ref) {
             type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
             onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
           }, icon('move'), t('Merge into another sign')) : null,
-          ref.startsWith('OTHER:') && ctx.editable && can('moderator') && !s.deleted ? nearDuplicatesButton(s) : null))),
+          (ref.startsWith('OTHER:') || ref.startsWith('VIENNA:')) && ctx.editable && !s.deleted ? nearDuplicatesButton(s) : null))),
     h(editing ? 'div.sign-body.with-aside' : 'div.sign-body', {}, h('div.sign-main', {},
     h('section.sign-section', {},
       h('div.row.between', {},

@@ -12,10 +12,13 @@
 //        (soft, restorable), its reference kept in the target's legacy references.
 //        The OTHER signs are then renumbered (see renumber.js): the answer gives the references after it.
 //   GET  /api/v1/signs/{ref}/designs/{index}/similar: the designs, of any sign of the category, closest to one.
-//   GET  /api/v1/signs/{ref}/near-duplicates: OTHER signs most likely the same sign (same category, or any for an SD one).
+//   GET  /api/v1/signs/{ref}/near-duplicates: the signs most likely the same sign: OTHER ones of the same category
+//        (any for an SD one), and the Convention signs of that category for an OTHER sign; for a Convention sign,
+//        the OTHER signs that are most likely it.
 //   POST /api/v1/signs/{ref}/gather {version, signs: [refs], comment}
-//        (moderators) gather near-identical OTHER signs into the classified one with the lowest number (an
-//        unclassified SD sign only if all are); the others are deleted. One category, besides SD signs.
+//        (moderators) gather near-identical signs into one: the Convention sign when there is one (at most one),
+//        else the classified OTHER sign with the lowest number (an unclassified SD sign only if all are); the
+//        OTHER ones are deleted. One category, besides SD signs.
 import { addRevision, now, storeSign, transaction } from '../db.js';
 import { labelsKey } from '../images.js';
 import { readJson, send } from '../http.js';
@@ -154,8 +157,12 @@ export const jurisdictionsOf = (e) => new Set(places(e).flatMap((c) => Object.ke
 
 export const UNCLASSIFIED = 'OTHER-SD';
 
+/** A Convention sign other signs can be gathered into (not one of the signs dropped since 2006). */
+export const isConvention = (ref) => ref.startsWith('VIENNA:');
+
 export function nearDuplicates(ctx, reference, entry, { min = 0.75, limit = 20 } = {}) {
-  if (!reference.startsWith('OTHER:')) return [];
+  const vienna = isConvention(reference);
+  if (!vienna && !reference.startsWith('OTHER:')) return [];
   const mine = meanings(entry);
   if (!mine.length) return [];
   const looks = new Set((entry.officialSign?.designs ?? []).map(labelsKey));
@@ -163,13 +170,20 @@ export function nearDuplicates(ctx, reference, entry, { min = 0.75, limit = 20 }
   const out = [];
   // an unclassified sign (SD) is looked for in every category, and a classified one among the unclassified too:
   // gathering them classifies it
+  // a Convention sign (category "C") is looked for among the OTHER signs of its category ("OTHER-C") and the
+  // unclassified ones; an OTHER sign among the Convention signs of its category too
+  const letter = letterOf(entry);
   const rows = entry.category === UNCLASSIFIED
-    ? ctx.db.prepare("SELECT reference, data FROM signs WHERE deleted=0 AND reference LIKE 'OTHER:%' AND reference<>?").all(reference)
-    : ctx.db.prepare('SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?) AND reference<>?').all(entry.category, UNCLASSIFIED, reference);
+    ? ctx.db.prepare("SELECT reference, data FROM signs WHERE deleted=0 AND (reference LIKE 'OTHER:%' OR reference LIKE 'VIENNA:%') AND reference<>?").all(reference)
+    : vienna
+      ? ctx.db.prepare("SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?) AND reference LIKE 'OTHER:%'").all(`OTHER-${letter}`, UNCLASSIFIED)
+      : ctx.db.prepare("SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?, ?) AND (reference LIKE 'OTHER:%' OR reference LIKE 'VIENNA:%') AND reference<>?")
+        .all(entry.category, UNCLASSIFIED, letter, reference);
   for (const row of rows) {
     const e = JSON.parse(row.data);
     const sameLooks = (e.officialSign?.designs ?? []).filter((d) => looks.has(labelsKey(d))).length;
     // the looks of unclassified signs are often incomplete: a close look is enough when one of the two is one
+    if (!(e.officialSign?.designs ?? []).length) continue;
     const unclassified = entry.category === UNCLASSIFIED || e.category === UNCLASSIFIED;
     let closest = { look: sameLooks ? 1 : 0, design: (e.officialSign?.designs ?? []).find((d) => looks.has(labelsKey(d))) };
     if (!sameLooks && unclassified) {
@@ -197,7 +211,8 @@ export function nearDuplicates(ctx, reference, entry, { min = 0.75, limit = 20 }
       reference: row.reference, category: e.category, name: e.name ?? {}, countries: theirs.size, same_looks: sameLooks,
       look: Math.round(closest.look * 100),
       score: Math.round(best.score * 100), text: best.theirs, my_text: best.mine,
-      image: firstImage(ctx, d0.jurisdictions), labels: pick(d0),
+      image: (isConvention(row.reference) ? ctx.vienna.main(row.reference) : null) ?? firstImage(ctx, d0.jurisdictions), labels: pick(d0),
+      convention: isConvention(row.reference),
     });
   }
   return out.sort((a, b) => b.score - a.score || b.countries - a.countries).slice(0, limit);
@@ -208,10 +223,17 @@ export const otherNumber = (ref) => Number(/(\d+)$/.exec(ref)?.[1] ?? Infinity);
 
 /** Move every national sign of `src` into `dst`: into the design with the same look, or a new unofficial
  *  design per place of `src` without one. Returns the lines for the history. */
-function moveEverything(src, dst) {
+function moveEverything(src, dst, { closest = false } = {}) {
   const moved = [];
   for (const c of places(src)) {
     let index = dst.officialSign.designs.findIndex((d) => labelsKey(d) === labelsKey(c));
+    // into a Convention sign, a look that is only close (an unclassified sign's, often incomplete) joins the
+    // closest design rather than adding one
+    if (index < 0 && closest) {
+      let best = { look: MIN_CLOSE_LOOK - 1e-9, i: -1 };
+      dst.officialSign.designs.forEach((d, i) => { const look = lookScore(c, d); if (look > best.look) best = { look, i }; });
+      index = best.i;
+    }
     for (const [jur, data] of Object.entries(c.jurisdictions ?? {})) {
       if (index < 0) {
         dst.officialSign.designs.push(newDesignFrom(pick(c), Array.isArray(c.versions) ? { ...Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'jurisdictions')), versions: [] } : null));
@@ -226,27 +248,37 @@ function moveEverything(src, dst) {
   return moved;
 }
 
-/** Gather the signs `refs` into the classified one with the lowest number (inside a transaction; the caller
- *  renumbers the OTHER signs of `letters` afterwards). */
-export function gatherSigns(ctx, user, refs, { ts, version, versionOf, comment }) {
-  const rows = refs.map((r) => loadRow(ctx, r));
+const MIN_CLOSE_LOOK = 0.6;
+
+/** The signs of a gathering in order, the one they join first: the Convention sign when there is one, else the
+ *  classified OTHER sign with the lowest number (an unclassified one only if all are). Throws when they cannot
+ *  be gathered: a sign neither OTHER nor of the Convention, two Convention signs, two categories (the
+ *  unclassified signs aside; "C" and "OTHER-C" are one), or a deleted sign. */
+export function gatherOrder(rows) {
   for (const row of rows) {
-    if (!row.reference.startsWith('OTHER:')) throw new ApiError(400, 'not_other', `${row.reference} is not a sign outside the Convention.`);
-    writable(row, row.reference === versionOf ? version : undefined);
+    if (!row.reference.startsWith('OTHER:') && !isConvention(row.reference)) throw new ApiError(400, 'not_other', `${row.reference} cannot be gathered: only signs outside the Convention, and a Convention sign to gather them into.`);
   }
+  const conventions = rows.filter((row) => isConvention(row.reference));
+  if (conventions.length > 1) throw new ApiError(400, 'two_conventions', `${conventions.map((r) => r.reference).join(' and ')} are both Convention signs: gather signs into one of them only.`);
+  const letters = [...new Set(rows.map((row) => row.category).filter((c) => c !== UNCLASSIFIED).map((c) => c.split('-').at(-1)))];
+  if (letters.length > 1) throw new ApiError(400, 'other_category', `These signs are in different categories (${letters.join(', ')}): gather signs of one category only.`);
+  const rank = (row) => (isConvention(row.reference) ? 0 : row.category === UNCLASSIFIED ? 2 : 1);
+  return [...rows].sort((a, b) => rank(a) - rank(b) || otherNumber(a.reference) - otherNumber(b.reference));
+}
+
+/** Gather the signs `refs` into one (see gatherOrder; inside a transaction; the caller renumbers the OTHER
+ *  signs of `letters` afterwards). */
+export function gatherSigns(ctx, user, refs, { ts, version, versionOf, comment }) {
+  const rows = gatherOrder(refs.map((r) => loadRow(ctx, r)));
+  for (const row of rows) writable(row, row.reference === versionOf ? version : undefined);
   const entries = new Map(rows.map((row) => [row.reference, JSON.parse(row.data)]));
-  // one category, besides unclassified signs (SD): those join the classified one, which classifies them
-  const classified = [...new Set(rows.map((row) => entries.get(row.reference).category).filter((c) => c !== UNCLASSIFIED))];
-  if (classified.length > 1) throw new ApiError(400, 'other_category', `These signs are in different categories (${classified.join(', ')}): gather signs of one category only.`);
-  const rank = (row) => (entries.get(row.reference).category === UNCLASSIFIED ? 1 : 0);
-  rows.sort((a, b) => rank(a) - rank(b) || otherNumber(a.reference) - otherNumber(b.reference));
   const [tRow, ...others] = rows;
   const dst = entries.get(tRow.reference);
   const note = cleanComment(comment);
   const lines = [];
   for (const row of others) {
     const src = entries.get(row.reference);
-    const moved = moveEverything(src, dst);
+    const moved = moveEverything(src, dst, { closest: isConvention(tRow.reference) });
     lines.push(`${row.reference}: ${moved.join(', ')}`);
     pruneEmptyOtherDesigns(src);
     if (!(dst.legacyReferences ?? []).includes(row.reference)) dst.legacyReferences = [...(dst.legacyReferences ?? []), row.reference];

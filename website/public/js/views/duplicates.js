@@ -1,7 +1,7 @@
 // Duplicates to review (moderators): the signs outside the Convention that are most likely the same sign, in
 // groups around the sign the others would join. Tick, then gather every ticked group in one go.
 import { can, get, post } from '../api.js';
-import { confirmDialog, h, signHref, toast } from '../dom.js';
+import { confirmDialog, fmtDate, h, signHref, toast } from '../dom.js';
 import { navigate } from '../app.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -12,12 +12,46 @@ const PAGE = 40;
 const SD = 'OTHER-SD';
 const letter = (c) => c.split('-').at(-1);
 
+/** Gatherings proposed by contributors from a sign page: the moderator gathers them or refuses them. */
+function proposalsSection(items) {
+  if (!items.length) return null;
+  const card = (s) => (s.missing
+    ? h('div.gather-card', {}, h('span.noimg', {}, '—'), h('span.sug-text', {}, t('Missing sign'), ' ', h('code', {}, s.reference)))
+    : h('div.gather-card', {},
+      s.image ? h('img', { src: s.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.sug-text', {},
+        h('span', {}, h('a', { href: signHref(s.reference), target: '_blank' }, h('code.ref', {}, s.reference)), ' · ', t('{n} countries', { n: s.countries }),
+          s.deleted ? h('span.badge.warn', {}, t('deleted')) : null),
+        h('span.sug-name', {}, displayName(s.name)))));
+  const decide = async (p, action) => {
+    const ask = action === 'accept' ? t('Gather these {n} signs as proposed?', { n: p.signs.length }) : t('Refuse this proposal? Nothing changes.');
+    if (!(await confirmDialog(ask))) return;
+    try {
+      await post(`/api/v1/gather-proposals/${p.id}/${action}`, {});
+      toast(action === 'accept' ? t('Gathered.') : t('Proposal refused.'));
+      navigate('#/admin/duplicates');
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  return h('section.dup-proposals', {},
+    h('h2', {}, t('Proposed by contributors ({n})', { n: items.length })),
+    h('p.muted.small', {}, t('Contributors propose these gatherings from a sign page. Gather them, or refuse them.')),
+    items.map((p) => h('div.dup-group', {},
+      h('div.dup-into', {},
+        h('div', {},
+          h('div.small.muted', {}, t('Proposed by {who}', { who: p.proposed_by ?? t('a deleted account') }), ' · ', fmtDate(p.created_at)),
+          p.comment ? h('div.small', {}, '« ', p.comment, ' »') : null,
+          h('div.row', {},
+            h('button.btn.primary', { type: 'button', onclick: () => decide(p, 'accept') }, t('Gather them')),
+            h('button.btn', { type: 'button', onclick: () => decide(p, 'reject') }, t('Refuse')))),
+      h('div.dup-members', {}, p.signs.map(card))))));
+}
+
 export async function viewDuplicates() {
   if (!can('moderator')) {
     navigate('#/');
     return h('p', {}, t('You must be signed in.'));
   }
-  const data = await get('/api/v1/duplicates');
+  const [data, proposals] = await Promise.all([get('/api/v1/duplicates'), get('/api/v1/gather-proposals')]);
   const groups = data.groups;
   const picked = new Map(groups.map((g) => [g.into.reference, new Set(g.members.filter((m) => m.sure).map((m) => m.reference))]));
 
@@ -67,6 +101,7 @@ export async function viewDuplicates() {
           h('a', { href: signHref(a.reference), target: '_blank' }, h('code.ref', {}, a.reference)),
           h('div.sug-name', {}, displayName(a.name)),
           h('div.small.muted', {}, t('{n} countries', { n: a.countries }), ' · ', a.category === SD ? t('unclassified') : t('category {c}', { c: letter(a.category) })),
+          a.convention ? h('span.badge.ok', {}, t('Vienna Convention')) : null,
           g.members[0]?.into_text ? h('div.small', {}, '« ', g.members[0].into_text, ' »') : null)),
       h('div.dup-members', {}, g.members.map((m) => tile(m, a.reference))));
   };
@@ -108,7 +143,9 @@ export async function viewDuplicates() {
   updateCount();
   return h('section.page.duplicates', {},
     h('h1', {}, t('Duplicates to review')),
-    h('p.muted', {}, t('Signs outside the Convention that are most likely the same sign: same category (or unclassified), no country in common, the same meaning (name or description of their national signs) and the same look (a close one for an unclassified sign). Each group joins the classified sign with the lowest number. The sure ones (same meaning, same look) are ticked; check the pictures before gathering.')),
+    h('p.muted', {}, t('Signs outside the Convention that are most likely the same sign: same category (or unclassified), no country in common, the same meaning (name or description of their national signs) and the same look (a close one for an unclassified sign). Each group joins the classified sign with the lowest number. The sure ones (same meaning, same look) are ticked; check the pictures before gathering.'),
+      ' ', t('A group around a Convention sign joins it: its national signs go into the design with the same look.')),
+    proposalsSection(proposals.items),
     h('div.row.dup-tools', {},
       h('label', {}, t('Category'), ' ', category),
       h('label.row', {}, withSd, ' ', t('With unclassified signs')),

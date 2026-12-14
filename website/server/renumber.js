@@ -22,7 +22,10 @@ function plan(db, letter) {
   const num = (ref) => Number((NUMBERED.exec(ref) ?? [])[2] ?? Infinity);
   const arch = (ref) => Number((ARCHIVED.exec(ref) ?? [])[2] ?? Infinity);
   const moves = new Map();
-  let k = Math.max(0, ...rows.map((r) => arch(r.reference)).filter(Number.isFinite));
+  // an archived name is never given twice: not even one whose sign is gone but whose history is still there
+  const history = db.prepare('SELECT DISTINCT reference FROM revisions WHERE reference LIKE ?').all(`OTHER:${letter}-deleted-%`)
+    .filter((r) => otherLetter(r.reference) === letter);
+  let k = Math.max(0, ...[...rows, ...history].map((r) => arch(r.reference)).filter(Number.isFinite));
   for (const r of rows.filter((x) => x.deleted && NUMBERED.test(x.reference)).sort((a, b) => num(a.reference) - num(b.reference))) {
     moves.set(r.reference, `OTHER:${letter}-deleted-${++k}`);
   }

@@ -202,6 +202,22 @@ npm run restore -- backups/*.json.gz               # …then every change, oldes
 Accounts restored from the changes have no password: their owners use **Forgot your password?** (a snapshot keeps
 them as they were). Old backups still hold the email of accounts deleted since; delete the files you no longer need.
 
+## Search engines
+
+The interactive site lives behind `#/` addresses, which search engines do not index. The server therefore
+also answers plain HTML pages (`server/seo.js`), in English, French, German and Spanish (`/signs/…`,
+`/fr/signs/…`, `/de/…`, `/es/…`):
+
+- `/signs/`: the categories and the countries, with a schema.org `Dataset` description (CC0, JSON export);
+- `/signs/<reference>`: one page per sign: picture, description, every national sign (code, text, picture,
+  OpenStreetMap tag) and a button to open it in the interactive site;
+- `/signs/category/<letter>` (200 signs a page) and `/countries/<jurisdiction>`;
+- `/robots.txt` and `/sitemap.xml` (one sitemap per language, rebuilt after each change).
+
+Each page has its canonical address, its translations (`hreflang`), Open Graph tags and schema.org data.
+After a first deployment, declare the site and `https://<domain>/sitemap.xml` in Google Search Console
+and Bing Webmaster Tools (Bing also feeds Qwant and Ecosia).
+
 ## API
 
 Full list on the site at `#/api`. Main points:

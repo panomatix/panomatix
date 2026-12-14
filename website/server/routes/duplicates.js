@@ -1,11 +1,11 @@
 // Signs outside the Convention that are most likely the same sign, over the whole database (moderators).
 //   GET  /api/v1/duplicates
-//        {groups: [{into, members: [...]}]}: each group gathers around the classified sign with the lowest
-//        number (the one the others would join); a member says why it is proposed (same meaning, look) and
+//        {groups: [{into, members: [...]}]}: each group gathers around a Convention sign, or else the classified
+//        OTHER sign with the lowest number (the one the others would join); a member says why it is proposed (same meaning, look) and
 //        whether it is sure (same meaning and same look). Computed in a few seconds, then kept until the
 //        signs change.
 //   POST /api/v1/duplicates/gather {groups: [{signs: [refs]}], comment}
-//        gather several groups in one go, each into its classified sign with the lowest number; the OTHER
+//        gather several groups in one go, each into its Convention sign or its classified sign with the lowest number; the OTHER
 //        signs are renumbered once at the end. The answer gives the references after it.
 import { now, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
@@ -13,7 +13,7 @@ import { ApiError, rateLimit, requireUser } from '../security.js';
 import { DESIGN_LABELS } from '../changeset.js';
 import { renumberOthers } from '../renumber.js';
 import { firstImage } from './units.js';
-import { UNCLASSIFIED, gatherSigns, jurisdictionsOf, lookScore, meanings, otherNumber } from './designs.js';
+import { UNCLASSIFIED, gatherSigns, isConvention, jurisdictionsOf, lookScore, meanings, otherNumber } from './designs.js';
 
 const MIN_MEANING = 0.75; // overlap of the words of the two closest texts
 const MIN_LOOK_UNCLASSIFIED = 0.6; // with an unclassified sign (SD), whose look is often incomplete
@@ -21,14 +21,18 @@ const COMMON_WORD = 400; // a word in more signs than this does not find candida
 
 const pick = (d) => Object.fromEntries(DESIGN_LABELS.map((k) => [k, k === 'band' ? (d[k] ?? 'none') : (d[k] ?? null)]));
 
-/** Every pair of OTHER signs that are most likely the same sign: same category (or one is unclassified),
- *  no country in both, the same meaning, the same look (a close one with an unclassified sign). */
+/** Every pair of signs that are most likely the same sign: OTHER signs, or an OTHER sign and a Convention sign;
+ *  same category (or one is unclassified), no country in both, the same meaning, the same look (a close one
+ *  with an unclassified sign). */
 function pairs(ctx) {
-  const signs = ctx.db.prepare("SELECT reference, category, data FROM signs WHERE deleted=0 AND reference LIKE 'OTHER:%'").all()
+  const signs = ctx.db.prepare("SELECT reference, category, data FROM signs WHERE deleted=0 AND (reference LIKE 'OTHER:%' OR reference LIKE 'VIENNA:%')").all()
     .map((row) => {
       const e = JSON.parse(row.data);
       const designs = e.officialSign?.designs ?? [];
-      return { ref: row.reference, category: row.category, e, designs, meanings: meanings(e), jurs: jurisdictionsOf(e), sd: row.category === UNCLASSIFIED };
+      return {
+        ref: row.reference, category: row.category, letter: row.category.split('-').at(-1), e, designs, meanings: meanings(e),
+        jurs: jurisdictionsOf(e), sd: row.category === UNCLASSIFIED, vienna: isConvention(row.reference),
+      };
     })
     .filter((s) => s.meanings.length && s.designs.length);
   const index = new Map(); // word -> indexes of the signs with it
@@ -49,8 +53,9 @@ function pairs(ctx) {
         if (j <= i || seen.has(j)) continue;
         seen.add(j);
         const o = signs[j];
+        if (s.vienna && o.vienna) continue; // two Convention signs are never gathered
         const unclassified = s.sd || o.sd;
-        if (!unclassified && s.category !== o.category) continue;
+        if (!unclassified && s.letter !== o.letter) continue;
         if ([...o.jurs].some((x) => s.jurs.has(x))) continue;
         let best = { score: 0 };
         for (const a of s.meanings) {
@@ -78,15 +83,18 @@ function pairs(ctx) {
   return { signs, edges };
 }
 
-/** Groups around the sign the others would join: the classified signs first, lowest number first; each takes
- *  its candidates not taken yet, leaving out one whose countries a member already has. */
+/** Groups around the sign the others would join: the Convention signs first, then the classified signs, lowest
+ *  number first; each takes its candidates not taken yet, leaving out one whose countries a member already has
+ *  (and a Convention sign: it only receives). */
 function groups(ctx) {
   const { signs, edges } = pairs(ctx);
-  const order = [...edges.keys()].sort((a, b) => Number(signs[a].sd) - Number(signs[b].sd) || otherNumber(signs[a].ref) - otherNumber(signs[b].ref));
+  const rank = (s) => (s.vienna ? 0 : s.sd ? 2 : 1);
+  const order = [...edges.keys()].sort((a, b) => rank(signs[a]) - rank(signs[b]) || otherNumber(signs[a].ref) - otherNumber(signs[b].ref));
   const taken = new Set();
   const card = (s, design) => ({
     reference: s.ref, category: s.category, name: s.e.name ?? {}, countries: s.jurs.size,
-    labels: pick(design), image: firstImage(ctx, design.jurisdictions) ?? firstImage(ctx, s.designs[0].jurisdictions),
+    labels: pick(design), convention: s.vienna,
+    image: (s.vienna ? ctx.vienna.main(s.ref) : null) ?? firstImage(ctx, design.jurisdictions) ?? firstImage(ctx, s.designs[0].jurisdictions),
   });
   const out = [];
   for (const i of order) {
@@ -96,7 +104,7 @@ function groups(ctx) {
     const members = [];
     for (const edge of edges.get(i).sort((a, b) => b.score - a.score || b.look - a.look)) {
       const o = signs[edge.j];
-      if (taken.has(edge.j) || [...o.jurs].some((x) => jurs.has(x))) continue;
+      if (o.vienna || taken.has(edge.j) || [...o.jurs].some((x) => jurs.has(x))) continue;
       taken.add(edge.j);
       for (const x of o.jurs) jurs.add(x);
       members.push({

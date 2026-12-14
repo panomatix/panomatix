@@ -532,27 +532,35 @@ export function openDeleteDesignDialog(sign, i) {
 
 const otherNumber = (r) => Number(/(\d+)$/.exec(r)?.[1] ?? Infinity);
 
-/** The OTHER signs of the same category that look like the same sign as this one (same look, no country in
- *  both, same meaning): tick them, and they all join the one with the lowest number. */
-export function openGatherDialog(sign, items) {
+/** The signs of the same category that look like the same sign as this one (same look, no country in both,
+ *  same meaning): tick them, and they all join the Convention sign among them, else the OTHER sign with the
+ *  lowest number. */
+export function openGatherDialog(sign, items, { propose = false } = {}) {
   const ref = sign.data.reference;
   const SD = 'OTHER-SD';
   const categoryOf = new Map([[ref, sign.data.category], ...items.map((x) => [x.reference, x.category])]);
   const letter = (c) => c.split('-').at(-1);
+  const convention = (r) => r.startsWith('VIENNA:');
   const picked = new Set(items.filter((x) => x.score >= 90 && x.look >= 100).map((x) => x.reference));
   const target = h('p.banner');
   let blocked = false;
-  // as the server does: the classified sign with the lowest number keeps everything (an unclassified one only if all are)
+  // as the server does: the Convention sign keeps everything, else the classified sign with the lowest number
+  // (an unclassified one only if all are)
   const showTarget = () => {
     const all = [ref, ...picked];
-    const classified = [...new Set(all.map((r) => categoryOf.get(r)).filter((c) => c !== SD))];
-    blocked = classified.length > 1;
-    const rank = (r) => (categoryOf.get(r) === SD ? 1 : 0);
+    const classified = [...new Set(all.map((r) => categoryOf.get(r)).filter((c) => c !== SD).map(letter))];
+    const conventions = all.filter(convention);
+    blocked = classified.length > 1 || conventions.length > 1;
+    const rank = (r) => (convention(r) ? 0 : categoryOf.get(r) === SD ? 2 : 1);
     const into = [...all].sort((a, b) => rank(a) - rank(b) || otherNumber(a) - otherNumber(b))[0];
     target.classList.toggle('warn', blocked);
     target.replaceChildren(!picked.size ? t('Tick the signs that are the same as this one.')
-      : blocked ? t('The ticked signs are in different categories ({list}): keep the ones of one category.', { list: classified.map(letter).join(', ') })
-      : [t('The {n} signs join {into}, the one with the lowest number; the others are deleted (they can be restored from their history).', { n: all.length, into }),
+      : conventions.length > 1 ? t('Tick one Convention sign at most: the others join it.')
+      : blocked ? t('The ticked signs are in different categories ({list}): keep the ones of one category.', { list: classified.join(', ') })
+      : propose ? t('Your proposal: the {n} signs go to a moderator, who confirms or refuses it.', { n: all.length })
+      : [convention(into)
+        ? t('The {n} signs join {into}, the Convention sign: their national signs go into its design with the same look; the others are deleted (they can be restored from their history).', { n: all.length, into })
+        : t('The {n} signs join {into}, the one with the lowest number; the others are deleted (they can be restored from their history).', { n: all.length, into }),
         all.some((r) => categoryOf.get(r) === SD) && categoryOf.get(into) !== SD ? ` ${t('The unclassified signs are thus classified in {c}.', { c: letter(categoryOf.get(into)) })}` : ''].join(''));
   };
   const cards = items.map((x) => {
@@ -563,7 +571,8 @@ export function openGatherDialog(sign, items) {
       x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
       h('span.sug-text', {},
         h('span', {}, h('a', { href: signHref(x.reference), target: '_blank' }, h('code.ref', {}, x.reference)), ' · ', t('{n} countries', { n: x.countries }),
-          x.category !== sign.data.category ? h('span.badge', {}, x.category === SD ? t('unclassified') : t('category {c}', { c: letter(x.category) })) : null),
+          convention(x.reference) ? h('span.badge.ok', {}, t('Vienna Convention'))
+            : letter(x.category) !== letter(sign.data.category) ? h('span.badge', {}, x.category === SD ? t('unclassified') : t('category {c}', { c: letter(x.category) })) : null),
         h('span.sug-name', {}, displayName(x.name)),
         h('span.small.muted', {}, lookText(x.labels)),
         h('span.small.sug-why', {}, x.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: x.score }), ': « ', x.text, ' »',
@@ -572,6 +581,14 @@ export function openGatherDialog(sign, items) {
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const submit = async () => {
     if (!picked.size || blocked) { toast(target.textContent, 'error'); return; }
+    if (propose) {
+      try {
+        await post('/api/v1/gather-proposals', { signs: [ref, ...picked], comment: comment.value });
+        toast(t('Sent to a moderator, who will confirm or refuse it.'));
+        close();
+      } catch (err) { toast(err.message, 'error'); }
+      return;
+    }
     if (!(await confirmDialog(target.textContent))) return;
     try {
       const r = await post(`${signPath(ref)}/gather`, { version: sign.version, signs: [...picked], comment: comment.value });
@@ -581,11 +598,12 @@ export function openGatherDialog(sign, items) {
     } catch (err) { toast(err.message, 'error'); }
   };
   showTarget();
-  const { close } = modal('dialog.wide', t('Near-identical signs'),
+  const { close } = modal('dialog.wide', propose ? t('Propose a gathering') : t('Near-identical signs'),
     h('p.muted', {}, t('Signs of the same category with the same look, no country in common and the same meaning (name or description of their national signs). Check them before gathering.'),
-      ' ', t('Unclassified signs (SD) are compared with every category.')),
+      ' ', t('Unclassified signs (SD) are compared with every category.'),
+      convention(ref) ? ` ${t('These signs outside the Convention are most likely this Convention sign: gathered, their national signs join it.')}` : ''),
     h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
     h('div.gather-list', {}, cards),
     target,
-    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Gather'))));
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, propose ? t('Send the proposal') : t('Gather'))));
 }

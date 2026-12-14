@@ -148,6 +148,19 @@ CREATE TABLE IF NOT EXISTS rate_events (
   ts     INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS rate_events_bucket ON rate_events(bucket, ts);
+
+-- Gatherings proposed by contributors, decided by a moderator (see routes/proposals.js).
+CREATE TABLE IF NOT EXISTS gather_proposals (
+  id          INTEGER PRIMARY KEY,
+  signs       TEXT NOT NULL,              -- JSON array of references, the first one is not special
+  comment     TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  proposed_by INTEGER REFERENCES users(id),
+  created_at  INTEGER NOT NULL,
+  decided_by  INTEGER REFERENCES users(id),
+  decided_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS gather_proposals_status ON gather_proposals(status, created_at);
 `;
 
 export const now = () => Math.floor(Date.now() / 1000);

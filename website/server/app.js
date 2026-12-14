@@ -13,8 +13,10 @@ import { registerUnitRoutes } from './routes/units.js';
 import { registerDesignRoutes } from './routes/designs.js';
 import { registerDuplicateRoutes } from './routes/duplicates.js';
 import { registerBackupRoutes } from './routes/backups.js';
+import { registerProposalRoutes } from './routes/proposals.js';
 import { registerKindRoutes } from './routes/kinds.js';
 import { registerWikidataRoutes } from './routes/wikidata.js';
+import { handleSeo } from './seo.js';
 import { ApiError, authenticate, enforceCsrf, paceApiClient } from './security.js';
 
 export function knownCountryCodes(db) {
@@ -36,6 +38,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerDesignRoutes(router);
   registerDuplicateRoutes(router);
   registerBackupRoutes(router);
+  registerProposalRoutes(router);
   registerKindRoutes(router);
   registerWikidataRoutes(router);
   registerImageRoutes(router);
@@ -72,6 +75,8 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new ApiError(405, 'method_not_allowed', 'Method not allowed.');
       // Front-end: static files, and index.html for every client-side route.
       res.setHeader('Content-Security-Policy', APP_CSP);
+      // Plain pages for search engines (signs, categories, countries), robots.txt and the sitemaps.
+      if (handleSeo(ctx)) return;
       let rel;
       try {
         rel = decodeURIComponent(url.pathname);

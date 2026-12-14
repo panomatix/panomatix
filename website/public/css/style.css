@@ -583,6 +583,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: max-content;
 .dup-list { display: flex; flex-direction: column; gap: 12px; }
 .dup-group { display: grid; grid-template-columns: 260px 1fr; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .dup-into { display: flex; gap: 10px; align-items: flex-start; padding-right: 12px; border-right: 1px solid var(--line); min-width: 0; }
+.dup-into > div { min-width: 0; overflow-wrap: anywhere; }
 .dup-into img, .dup-into .noimg { width: 72px; height: 72px; flex: none; object-fit: contain; display: grid; place-items: center; }
 .dup-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
 .dup-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 10px 0; margin-top: 12px; background: var(--bg); border-top: 1px solid var(--line); }
@@ -888,3 +889,18 @@ details.menu .menu-list button.danger, details.menu .menu-list button.danger sma
 /* pictures in the details of a national sign: one per code */
 .unit-pic { margin: 0; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
 .unit-pic figcaption { font-size: .75rem; }
+
+/* plain pages for search engines and readers without JavaScript (server/seo.js) */
+.static-page .langs a[aria-current] { font-weight: 700; text-decoration: underline; }
+.static-hero { display: flex; gap: 32px; align-items: flex-start; flex-wrap: wrap; margin: 16px 0 32px; }
+.static-hero > div { flex: 1; min-width: 260px; }
+.static-hero-img { width: 200px; height: 200px; object-fit: contain; background: var(--sign-bg); padding: 16px; }
+.static-table-wrap { overflow-x: auto; }
+.static-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.static-table th, .static-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.static-table img { width: 56px; height: 56px; object-fit: contain; display: block; }
+.static-list { list-style: none; padding: 0; margin: 0 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px 16px; }
+.static-list a { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.static-list img, .static-noimg { width: 48px; height: 48px; object-fit: contain; flex: none; background: var(--sign-bg); }
+.static-cats, .static-countries { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 24px; }
+.static-pager { margin-top: 24px; }

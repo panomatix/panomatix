@@ -18,6 +18,7 @@ import { fetchMissingImages, missingImages } from '../server/fetch-images.js';
 import { applyChangeset } from '../server/changeset.js';
 import { renumberOthers } from '../server/renumber.js';
 import { normalizeEntry, validateEntry } from '../server/validation.js';
+import { jurisdictionsOf } from '../server/routes/designs.js';
 import sharp from 'sharp';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixture.json', import.meta.url), 'utf8'));
@@ -1210,7 +1211,8 @@ describe('near-identical OTHER signs', () => {
     // the list is computed again once the signs changed
     const after = (await m.req('GET', '/api/v1/duplicates')).data.groups;
     assert.equal(named(after, 'Denmark sign X7'), undefined);
-    db.prepare("DELETE FROM signs WHERE reference LIKE 'OTHER:%' AND (data LIKE '%airpin%' OR data LIKE '%Québec.%' AND data LIKE '%sign X%')").run();
+    const gone = db.prepare("SELECT reference FROM signs WHERE reference LIKE 'OTHER:%' AND (data LIKE '%airpin%' OR data LIKE '%Québec.%' AND data LIKE '%sign X%')").all().map((r) => r.reference);
+    for (const ref of gone) for (const table of ['revisions', 'sign_codes', 'signs']) db.prepare(`DELETE FROM ${table} WHERE reference=?`).run(ref);
   });
 });
 
@@ -1531,5 +1533,206 @@ describe('full snapshots', () => {
     assert.equal(back.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='snapshot_files'").get().n, 0);
     back.close();
     await assert.rejects(restoreSnapshot(other, path.join(tmp, 'downloaded.sqlite3')), /not a Panomatix snapshot/);
+  });
+});
+
+describe('gathering proposed by contributors', () => {
+  test('any signed-in user proposes, a moderator confirms or refuses; the rules are checked on both sides', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, jur, description, name, category = 'OTHER-H') => {
+      const e = { ...structuredClone(tpl), reference, category, name: { en: name }, relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { [jur]: { ...structuredClone(d0.jurisdictions[jur]), description: { en: description } } } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:H9801', 'austria', 'Gap in the central reservation', 'Austria sign P1');
+    make('OTHER:H9802', 'belgium', 'Gap in the central reservation.', 'Belgium sign P2');
+    make('OTHER:H9803', 'norway', 'Gap in the central reservation', 'Norway sign P3');
+    make('OTHER:H9804', 'estonia', 'Gap in the central reservation', 'Estonia sign P4');
+    make('OTHER:H9805', 'latvia', 'Gap in the central reservation', 'Latvia sign P5');
+    make('OTHER:H9806', 'poland', 'Gap in the central reservation', 'Poland sign P6');
+    const pr = new Client();
+    await signUp(pr, 'proposer@example.org', 'Proposer', 'proposer long password');
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    const anon = new Client();
+
+    // who may propose
+    assert.equal((await anon.req('POST', '/api/v1/gather-proposals', { signs: ['OTHER:H9801', 'OTHER:H9802'] })).status, 401);
+    assert.equal((await pr.req('POST', '/api/v1/gather-proposals', { signs: ['OTHER:H9801'] })).status, 400, 'at least two');
+    assert.equal((await pr.req('POST', '/api/v1/gather-proposals', { signs: ['VIENNA:B-01.1', 'OTHER:H9801'] })).data.error.code, 'other_category', 'one category');
+    const made = await pr.req('POST', '/api/v1/gather-proposals', { signs: ['OTHER:H9801', 'OTHER:H9802'], comment: 'same sign' });
+    assert.equal(made.status, 201);
+    assert.equal((await pr.req('POST', '/api/v1/gather-proposals', { signs: ['OTHER:H9802', 'OTHER:H9801'] })).data.error.code, 'already_proposed');
+
+    // a contributor does not see or decide the list
+    assert.equal((await pr.req('GET', '/api/v1/gather-proposals')).status, 403);
+    assert.equal((await pr.req('POST', `/api/v1/gather-proposals/${made.data.id}/accept`, {})).status, 403);
+
+    // the moderator sees it, with the proposer and the signs
+    const list = (await m.req('GET', '/api/v1/gather-proposals')).data.items;
+    const mine = list.find((x) => x.id === made.data.id);
+    assert.equal(mine.proposed_by, 'Proposer');
+    assert.equal(mine.comment, 'same sign');
+    assert.deepEqual(mine.signs.map((x) => x.reference).sort(), ['OTHER:H9801', 'OTHER:H9802']);
+
+    // accepted: gathered as gather does, the history names the proposer
+    const ok = await m.req('POST', `/api/v1/gather-proposals/${made.data.id}/accept`, {});
+    assert.equal(ok.status, 200);
+    assert.equal(ok.data.status, 'accepted');
+    assert.deepEqual(ok.data.gathered, ['OTHER:H9802']);
+    assert.equal((await m.req('POST', `/api/v1/gather-proposals/${made.data.id}/accept`, {})).data.error.code, 'not_pending');
+    assert.equal(db.prepare('SELECT comment FROM revisions WHERE reference=? ORDER BY id DESC LIMIT 1').get(ok.data.reference).comment.includes('Proposed by Proposer'), true);
+    assert.ok(!(await m.req('GET', '/api/v1/gather-proposals')).data.items.some((x) => x.id === made.data.id));
+
+    // the gathering renumbered the OTHER signs: found again by name
+    const refOf = (name) => db.prepare("SELECT reference FROM signs WHERE json_extract(data, '$.name.en')=?").get(name).reference;
+
+    // a proposal can be refused: nothing changes
+    const second = await pr.req('POST', '/api/v1/gather-proposals', { signs: [refOf('Norway sign P3'), refOf('Estonia sign P4')] });
+    assert.equal(second.status, 201);
+    assert.equal((await m.req('POST', `/api/v1/gather-proposals/${second.data.id}/reject`, {})).data.status, 'rejected');
+    assert.equal(db.prepare('SELECT deleted FROM signs WHERE reference=?').get(refOf('Estonia sign P4')).deleted, 0);
+
+    // a sign deleted since the proposal refuses it at acceptance; the proposal stays pending
+    const third = await pr.req('POST', '/api/v1/gather-proposals', { signs: [refOf('Latvia sign P5'), refOf('Poland sign P6')] });
+    assert.equal(third.status, 201);
+    const p6 = refOf('Poland sign P6');
+    db.prepare('UPDATE signs SET deleted=1 WHERE reference=?').run(p6);
+    assert.equal((await m.req('POST', `/api/v1/gather-proposals/${third.data.id}/accept`, {})).status, 409);
+    assert.ok((await m.req('GET', '/api/v1/gather-proposals')).data.items.some((x) => x.id === third.data.id));
+    db.prepare('UPDATE signs SET deleted=0 WHERE reference=?').run(p6);
+    assert.equal((await m.req('POST', `/api/v1/gather-proposals/${third.data.id}/reject`, {})).status, 200);
+
+    const gone = db.prepare("SELECT reference FROM signs WHERE json_extract(data, '$.name.en') LIKE '% sign P_'").all().map((r) => r.reference);
+    for (const ref of gone) for (const table of ['revisions', 'sign_codes', 'signs']) db.prepare(`DELETE FROM ${table} WHERE reference=?`).run(ref);
+  });
+});
+
+
+describe('pages for search engines', () => {
+  test('a plain page per sign, category and country in four languages, robots.txt and the sitemaps', async () => {
+    const get = async (p) => {
+      const r = await fetch(base + p, { redirect: 'manual' });
+      return { status: r.status, type: r.headers.get('content-type'), text: await r.text(), location: r.headers.get('location') };
+    };
+    const robots = await get('/robots.txt');
+    assert.match(robots.text, /Disallow: \/api\//);
+    assert.match(robots.text, /Sitemap: .*\/sitemap\.xml/);
+
+    const sign = await get('/fr/signs/VIENNA:B-01.1');
+    assert.equal(sign.status, 200);
+    assert.match(sign.type, /text\/html/);
+    assert.match(sign.text, /<html lang="fr">/);
+    assert.match(sign.text, /<link rel="canonical" href="[^"]*\/fr\/signs\/VIENNA:B-01\.1">/);
+    assert.match(sign.text, /hreflang="de" href="[^"]*\/de\/signs\/VIENNA:B-01\.1"/);
+    assert.match(sign.text, /application\/ld\+json/);
+    assert.match(sign.text, /href="\/#\/sign\/VIENNA%3AB-01\.1"/);
+    assert.doesNotMatch(sign.text, /<script>/); // nothing inline to run: the CSP stays strict
+
+    assert.equal((await get('/signs/category/B')).status, 200);
+    const country = db.prepare('SELECT jurisdiction FROM sign_codes LIMIT 1').get().jurisdiction;
+    assert.equal((await get(`/es/countries/${country}`)).status, 200);
+    const index = await get('/de/signs/');
+    assert.match(index.text, /Dataset/);
+    assert.match(index.text, new RegExp(`/de/countries/${country}`));
+
+    assert.equal((await get('/signs/VIENNA:NOPE')).status, 404);
+    assert.match((await get('/signs/VIENNA:NOPE')).text, /noindex/);
+    assert.equal((await get('/signs')).location, '/signs/');
+
+    const sitemap = await get('/sitemap.xml');
+    assert.match(sitemap.text, /\/sitemaps\/es\.xml/);
+    const fr = await get('/sitemaps/fr.xml');
+    assert.match(fr.text, /<loc>[^<]*\/fr\/signs\/VIENNA:B-01\.1<\/loc>/);
+    assert.equal((await get('/sitemaps/xx.xml')).status, 404);
+
+    // a hostile name stays text
+    const hostile = db.prepare("SELECT reference, data FROM signs WHERE reference='VIENNA:B-01.1'").get();
+    const entry = JSON.parse(hostile.data);
+    db.prepare("UPDATE signs SET data=? WHERE reference='VIENNA:B-01.1'").run(JSON.stringify({ ...entry, name: { ...entry.name, es: '<img src=x onerror=alert(1)>' } }));
+    try {
+      const es = await get('/es/signs/VIENNA:B-01.1');
+      assert.doesNotMatch(es.text, /<img src=x/);
+      assert.match(es.text, /&lt;img src=x/);
+    } finally {
+      db.prepare("UPDATE signs SET data=? WHERE reference='VIENNA:B-01.1'").run(hostile.data);
+    }
+  });
+});
+
+describe('signs outside the Convention gathered into a Convention sign', () => {
+  test('found from either side, proposed by a contributor, gathered into the design with the same (or closest) look', async () => {
+    const before = db.prepare("SELECT data, version FROM signs WHERE reference='VIENNA:B-01.1'").get();
+    const tpl = JSON.parse(before.data); // as the earlier tests left it
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, jur, cc, description, name, category = 'OTHER-B', look = {}) => {
+      const e = { ...structuredClone(tpl), reference, category, name: { en: name }, relatedSigns: [], legacyReferences: [] };
+      const unit = { ...structuredClone(Object.values(d0.jurisdictions)[0]), countryCode: cc, description: { en: description } };
+      unit.languages = { en: { code: `${cc}:G1`, codes: [`${cc}:G1`], text: null, description: null } };
+      unit.osm = { traffic_sign: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), ...look, versions: [], jurisdictions: { [jur]: unit } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    const meaning = tpl.name.en; // the Convention sign's name, as the earlier tests left it
+    const has = jurisdictionsOf(tpl);
+    assert.ok(!has.has('kenya') && !has.has('peru') && has.has('austria'));
+    make('OTHER:B9901', 'kenya', 'ke', meaning, 'Kenya sign G1');
+    make('OTHER:SD9902', 'peru', 'pe', `${meaning}.`, 'Peru sign G2', 'OTHER-SD', { background_color: 'orange' }); // close look
+    make('OTHER:B9903', 'austria', 'at', meaning, 'Austria sign G3'); // Austria already has B-01.1
+    const c = new Client();
+    const near = async (r) => (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r)}/near-duplicates`)).data.items;
+    // from the Convention sign: the OTHER signs that are most likely it (not one of a country it already has)
+    assert.deepEqual((await near('VIENNA:B-01.1')).map((x) => x.reference).sort(), ['OTHER:B9901', 'OTHER:SD9902']);
+    // from an OTHER sign: the Convention sign is proposed, marked as such
+    const fromOther = (await near('OTHER:B9901')).find((x) => x.reference === 'VIENNA:B-01.1');
+    assert.ok(fromOther?.convention);
+
+    // a contributor proposes; two Convention signs cannot be gathered
+    const pr = new Client();
+    await signUp(pr, 'conventionist@example.org', 'Conventionist', 'conventionist long password');
+    const other = db.prepare("SELECT reference FROM signs WHERE deleted=0 AND reference LIKE 'VIENNA:B-%' AND reference<>'VIENNA:B-01.1'").get()?.reference
+      ?? db.prepare("SELECT reference FROM signs WHERE deleted=0 AND reference LIKE 'VIENNA:%' AND reference<>'VIENNA:B-01.1'").get().reference;
+    assert.equal((await pr.req('POST', '/api/v1/gather-proposals', { signs: ['VIENNA:B-01.1', other, 'OTHER:B9901'] })).data.error.code, 'two_conventions');
+    const made = await pr.req('POST', '/api/v1/gather-proposals', { signs: ['OTHER:B9901', 'VIENNA:B-01.1'] });
+    assert.equal(made.status, 201);
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    const accepted = await m.req('POST', `/api/v1/gather-proposals/${made.data.id}/accept`, {});
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.data.reference, 'VIENNA:B-01.1', 'the Convention sign receives, whatever the order');
+    let sign = (await c.req('GET', '/api/v1/signs/VIENNA%3AB-01.1')).data;
+    const designs = JSON.parse(before.data).officialSign.designs.length;
+    assert.deepEqual(sign.data.name, JSON.parse(before.data).name, 'the general title stays the Convention one');
+    assert.equal(sign.data.officialSign.designs.length, designs, 'same look: no new design');
+    assert.ok(sign.data.officialSign.designs[0].jurisdictions.kenya);
+    assert.ok(sign.data.legacyReferences.some((r) => /^OTHER:B-deleted-\d+$/.test(r)), 'the gathered sign, under its archived name');
+
+    // a moderator gathers directly from the Convention sign; the close look joins the closest design
+    const sd = db.prepare("SELECT reference FROM signs WHERE deleted=0 AND data LIKE '%Peru sign G2%'").get().reference;
+    const r = await m.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/gather', { version: sign.version, signs: [sd] });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.reference, 'VIENNA:B-01.1');
+    assert.equal(r.data.deleted, false);
+    sign = (await c.req('GET', '/api/v1/signs/VIENNA%3AB-01.1')).data;
+    assert.equal(sign.data.officialSign.designs.length, designs, 'close look: the closest design');
+    assert.ok(sign.data.officialSign.designs.some((d) => d.jurisdictions.peru));
+    assert.equal(db.prepare('SELECT deleted FROM signs WHERE reference=?').get(sd)?.deleted ?? 1, 1);
+
+    // the moderators' list: a group around the Convention sign
+    make('OTHER:B9904', 'peru_lima', 'pe', meaning, 'Lima sign G4');
+    const groups = (await m.req('GET', '/api/v1/duplicates')).data.groups;
+    const g = groups.find((x) => x.into.reference === 'VIENNA:B-01.1');
+    assert.ok(g?.into.convention);
+    assert.ok(g.members.some((x) => x.name.en === 'Lima sign G4'));
+    assert.ok(!groups.some((x) => x.members.some((y) => y.reference.startsWith('VIENNA:'))), 'a Convention sign only receives');
+
+    // back as it was for the other tests
+    const gone = db.prepare("SELECT reference FROM signs WHERE data LIKE '% sign G_\"%'").all().map((x) => x.reference);
+    for (const ref of gone) for (const table of ['revisions', 'sign_codes', 'signs']) db.prepare(`DELETE FROM ${table} WHERE reference=?`).run(ref);
+    const v = db.prepare("SELECT version FROM signs WHERE reference='VIENNA:B-01.1'").get().version;
+    storeSign(db, JSON.parse(before.data), { version: v + 1, userId: null, ts: now(), insert: false });
   });
 });
