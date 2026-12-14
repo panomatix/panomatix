@@ -168,20 +168,39 @@ entities…) is replaced by Commons' own PNG rendering of it.
 
 ## Backups
 
-Every week (`PANOMATIX_BACKUP_DAYS`) the server writes `backups/panomatix-changes-<date>.json.gz` holding
-**only what changed since the previous backup**: the new revisions of the signs (full snapshots), the images
-uploaded (with their content) and the accounts involved (email and name, never the password). Imports are
-left out: `full_database.json` in git is the base. A week with no change writes no file.
+Two kinds of backups, both in `backups/` on the server:
+
+- **Full snapshots**, every day (`PANOMATIX_SNAPSHOT_HOURS`, 24): `backups/snapshots/panomatix-snapshot-<date>.sqlite3.gz`,
+  one self-contained file with the whole database (signs, history, accounts with their password hashes) and the
+  pictures added on the site (uploads and Wikimedia fetches, which git does not keep). Sessions and emailed links
+  are left out. Kept: the last 7 days, then one a week for 4 weeks, then one a month for 6 months (about 17 files).
+- **Changes**, `backups/panomatix-changes-<date>.json.gz`: only what changed since the previous one — new revisions
+  (full snapshots of the signs), uploaded images with their content, the accounts involved (no password). Written at
+  every deployment and at least every `PANOMATIX_BACKUP_DAYS` (7); a period with no change writes no file.
+
+Administrators see both on the **Backups** page (`#/admin/backups`): state of the last snapshot, a **Back up now**
+button, and every file to download. A snapshot holds email addresses and password hashes: keep it private.
+
+**Keep a copy away from the server**: a backup on the same disk does not survive the disk. From your computer:
 
 ```sh
-npm run backup                                     # one now, outside the weekly schedule
-npm run import -- --replace                        # rebuild: the base from git…
+npm run pull-backups        # rsync of backups/ into ~/panomatix-backups (BACKUP_LOCAL_DIR in .env.deploy)
+```
+
+Restoring:
+
+```sh
+npm run snapshot                                   # a full snapshot now
+# whole site, from a snapshot (stop the server first; the current database is kept beside it;
+# on the server, run it as the service user: sudo -u panomatix …):
+npm run restore-snapshot -- backups/snapshots/panomatix-snapshot-<date>.sqlite3.gz
+# or rebuild from git and the changes:
+npm run import -- --replace                        # the base from git…
 npm run restore -- backups/*.json.gz               # …then every change, oldest first (safe to re-run)
 ```
 
-Restored accounts have no password: their owners use **Forgot your password?**. Copy `backups/` to
-another machine (e.g. `rsync` in a cron job): a backup on the same disk does not survive the disk.
-Old backups still hold the email of accounts deleted since; delete the files you no longer need.
+Accounts restored from the changes have no password: their owners use **Forgot your password?** (a snapshot keeps
+them as they were). Old backups still hold the email of accounts deleted since; delete the files you no longer need.
 
 ## API
 
@@ -238,6 +257,7 @@ mark their requests `Sec-Fetch-Site: same-origin`).
 | `PANOMATIX_IMAGE_FETCH_HOURS` / `_LIMIT` / `_RETRY_DAYS` | `24` / `500` / `30` | missing pictures fetched from Wikimedia: how often (`0` = off), how many per run, when to retry a failure |
 | `PANOMATIX_API_RATE` | `1` | requests per second allowed to API clients (scripts), per token or IP; `0` = no limit |
 | `PANOMATIX_BACKUP_DIR` / `PANOMATIX_BACKUP_DAYS` | `website/backups` / `7` | incremental backups; `0` days turns them off |
+| `PANOMATIX_SNAPSHOT_HOURS` | `24` | full snapshot (database + pictures) every N hours, in `backups/snapshots/`; `0` turns them off |
 | `PANOMATIX_MAX_IMAGE_BYTES` | `20971520` | largest upload, before compression |
 | `PANOMATIX_SESSION_DAYS` / `PANOMATIX_TOKEN_DAYS` | `30` / `90` | |
 | `PANOMATIX_LOGIN_LIMIT`, `_REGISTER_LIMIT`, `_UPLOAD_LIMIT`, `_EDIT_LIMIT` | `10`, `5`, `60`, `300` | rate limits |

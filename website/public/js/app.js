@@ -7,6 +7,7 @@ import { viewApiDocs } from './views/apidocs.js';
 import { viewChanges, viewHistory } from './views/history.js';
 import { viewCompare } from './views/compare.js';
 import { viewDuplicates } from './views/duplicates.js';
+import { viewBackups } from './views/backups.js';
 import { viewEditor } from './views/editor.js';
 import { viewList } from './views/list.js';
 import { viewSign } from './views/sign.js';
@@ -35,6 +36,7 @@ const routes = [
   [/^\/account$/, () => viewAccount(), ''],
   [/^\/admin\/users$/, () => viewUsers(), ''],
   [/^\/admin\/duplicates$/, () => viewDuplicates(), ''],
+  [/^\/admin\/backups$/, () => viewBackups(), ''],
   [/^\/api$/, () => viewApiDocs(), 'api'],
 ];
 
@@ -139,6 +141,7 @@ function drawAccount() {
     themeButton(),
     can('moderator') ? h('a', { href: '#/admin/duplicates' }, t('Duplicates to review')) : null,
     can('moderator') ? h('a', { href: '#/admin/users' }, t('Users')) : null,
+    can('admin') ? h('a', { href: '#/admin/backups' }, t('Backups')) : null,
     h('a.user', { href: '#/account', title: u.email }, icon('user'), u.display_name),
     h('button', {
       type: 'button',

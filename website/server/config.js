@@ -19,6 +19,7 @@ export function loadConfig(overrides = {}) {
     database: env.PANOMATIX_DB || path.join(WEBSITE_DIR, 'data', 'panomatix.sqlite3'),
     backupDir: env.PANOMATIX_BACKUP_DIR || path.join(WEBSITE_DIR, 'backups'),
     backupDays: int(env.PANOMATIX_BACKUP_DAYS, 7), // 0 turns the automatic backups off
+    snapshotHours: int(env.PANOMATIX_SNAPSHOT_HOURS, 24), // full snapshot (database + pictures) every N hours; 0: off
     // Missing national sign pictures fetched from their Wikimedia Commons link: every N hours (0 = off),
     // at most this many per run, a failed file retried after this many days.
     imageFetchHours: int(env.PANOMATIX_IMAGE_FETCH_HOURS, 24),

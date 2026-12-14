@@ -11,6 +11,9 @@ import { addRevision, now, openDatabase, storeSign, transaction } from '../serve
 import { ImageIndex } from '../server/images.js';
 import { hashPassword } from '../server/security.js';
 import { restoreBackups, runBackup } from '../server/backup.js';
+import { restoreSnapshot, toKeep } from '../server/snapshot.js';
+import { DatabaseSync } from 'node:sqlite';
+import zlib from 'node:zlib';
 import { fetchMissingImages, missingImages } from '../server/fetch-images.js';
 import { applyChangeset } from '../server/changeset.js';
 import { renumberOthers } from '../server/renumber.js';
@@ -1455,5 +1458,78 @@ describe('pictures from a Wikipedia link', () => {
     } finally {
       globalThis.fetch = real;
     }
+  });
+});
+
+describe('full snapshots', () => {
+  test('kept: the last 7 days, then one a week for 4 weeks, one a month for 6 months', () => {
+    const names = [];
+    for (let i = 0; i < 400; i += 1) {
+      const d = new Date(Date.UTC(2026, 11, 14) - i * 86400000).toISOString().slice(0, 10);
+      names.push(`panomatix-snapshot-${d}T03-00-00Z.sqlite3.gz`, `panomatix-snapshot-${d}T01-00-00Z.sqlite3.gz`);
+    }
+    const keep = [...toKeep(names)].sort().reverse();
+    assert.equal(keep[0], 'panomatix-snapshot-2026-12-14T03-00-00Z.sqlite3.gz', 'the newest of each day');
+    assert.ok(keep.slice(0, 7).every((n, i) => n.includes(new Date(Date.UTC(2026, 11, 14) - i * 86400000).toISOString().slice(0, 10))));
+    assert.ok(keep.length >= 13 && keep.length <= 17, `${keep.length} kept`);
+    assert.ok(keep.at(-1) > 'panomatix-snapshot-2026-06', 'nothing older than 6 months');
+    assert.equal(toKeep(['notes.txt']).size, 0);
+  });
+
+  test('administrators only: a snapshot holds the database and the pictures, downloads and restores', async () => {
+    db.prepare('INSERT INTO users (email, display_name, password_hash, role, created_at) VALUES (?,?,?,?,?)')
+      .run('archivist@example.org', 'Archivist', await hashPassword('archivist long password'), 'admin', now());
+    const anon = new Client();
+    assert.equal((await anon.req('GET', '/api/v1/admin/backups')).status, 401);
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    assert.equal((await m.req('GET', '/api/v1/admin/backups')).status, 403);
+    assert.equal((await m.req('POST', '/api/v1/admin/backups', {})).status, 403);
+    const a = new Client();
+    await a.req('POST', '/api/v1/auth/login', { email: 'archivist@example.org', password: 'archivist long password' });
+
+    // a picture added on the site, listed in `images`: the snapshot must carry it
+    const rel = path.join('xx_test', 'other', 'XX-SNAP.svg');
+    fs.mkdirSync(path.join(config.imagesDir, 'xx_test', 'other'), { recursive: true });
+    fs.writeFileSync(path.join(config.imagesDir, rel), '<svg xmlns="http://www.w3.org/2000/svg" width="3" height="3"/>');
+    db.prepare('INSERT INTO images (path, country_code, code, sha256, created_at) VALUES (?,?,?,?,?)').run(rel, 'xx', 'xx:SNAP', 'x', now());
+
+    const r = await a.req('POST', '/api/v1/admin/backups', {});
+    assert.equal(r.status, 200);
+    assert.ok(r.data.snapshot.images >= 1);
+    const list = (await a.req('GET', '/api/v1/admin/backups')).data;
+    assert.equal(list.snapshots[0].name, r.data.snapshot.name);
+    assert.equal(list.running, false);
+
+    // download: the same bytes, a gzipped SQLite database with the pictures and no live session
+    const res = await fetch(`${base}/api/v1/admin/backups/files/${r.data.snapshot.name}`, { headers: { Cookie: a.cookie } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-disposition'), /attachment/);
+    const gz = Buffer.from(await res.arrayBuffer());
+    const file = path.join(tmp, 'downloaded.sqlite3.gz');
+    fs.writeFileSync(file, gz);
+    const raw = path.join(tmp, 'downloaded.sqlite3');
+    fs.writeFileSync(raw, zlib.gunzipSync(gz));
+    const copy = new DatabaseSync(raw, { readOnly: true });
+    assert.equal(copy.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 0);
+    assert.ok(copy.prepare('SELECT COUNT(*) AS n FROM signs').get().n > 0);
+    assert.equal(String(copy.prepare('SELECT data FROM snapshot_files WHERE path=?').get(rel).data.length > 0), 'true');
+    copy.close();
+    assert.equal((await fetch(`${base}/api/v1/admin/backups/files/${r.data.snapshot.name}`)).status, 401);
+    assert.equal((await a.req('GET', '/api/v1/admin/backups/files/..%2F..%2Fdata.sqlite3')).status, 404);
+
+    // restore into another place: the database comes back, the missing pictures are written again
+    const other = { ...config, database: path.join(tmp, 'restored', 'db.sqlite3'), imagesDir: path.join(tmp, 'restored', 'images') };
+    fs.mkdirSync(path.dirname(other.database), { recursive: true });
+    fs.writeFileSync(other.database, 'old');
+    const done = await restoreSnapshot(other, file);
+    assert.ok(done.images >= 1);
+    assert.ok(fs.existsSync(path.join(other.imagesDir, rel)));
+    assert.equal(fs.readFileSync(done.kept, 'utf8'), 'old', 'the previous database is kept');
+    const back = new DatabaseSync(other.database, { readOnly: true });
+    assert.equal(back.prepare('SELECT COUNT(*) AS n FROM signs').get().n, db.prepare('SELECT COUNT(*) AS n FROM signs').get().n);
+    assert.equal(back.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name='snapshot_files'").get().n, 0);
+    back.close();
+    await assert.rejects(restoreSnapshot(other, path.join(tmp, 'downloaded.sqlite3')), /not a Panomatix snapshot/);
   });
 });

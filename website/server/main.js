@@ -4,6 +4,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { openDatabase } from './db.js';
 import { backupIfDue } from './backup.js';
+import { snapshotIfDue } from './snapshot.js';
 import { fetchImagesIfDue } from './fetch-images.js';
 
 const config = loadConfig();
@@ -16,7 +17,7 @@ const server = http.createServer({ headersTimeout: 20_000, requestTimeout: 60_00
 server.keepAliveTimeout = 5_000;
 
 // Housekeeping every hour: expired sessions and links, old rate-limit events, sign-ups whose link
-// was never opened within a week, and the weekly backup of the changes.
+// was never opened within a week, the backup of the changes and the daily full snapshot.
 const purge = () => {
   const ts = Math.floor(Date.now() / 1000);
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(ts);
@@ -29,6 +30,10 @@ const purge = () => {
   } catch (err) {
     console.error('Backup failed:', err);
   }
+  // the daily full snapshot (database + pictures); compressed in the background
+  snapshotIfDue(db, config)
+    ?.then((r) => console.log(`Snapshot written: ${r.file} (${Math.round(r.bytes / 1e6)} MB, ${r.images} pictures)`))
+    .catch((err) => console.error('Snapshot failed:', err));
   // Runs in the background (one request a second to Wikimedia): the site keeps answering meanwhile.
   fetchImagesIfDue({ db, images: app.images, config })
     .then((r) => { if (r && (r.done || r.failed || r.stopped)) console.log(`Missing pictures from Wikimedia: ${r.done} added, ${r.failed} failed, ${r.left} left${r.stopped ? ` — ${r.stopped}` : ''}`); })

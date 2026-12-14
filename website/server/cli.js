@@ -5,6 +5,8 @@
 //        (the password is read from the PANOMATIX_PASSWORD environment variable or prompted)
 //   node server/cli.js backup                      write the changes since the last backup now
 //   node server/cli.js restore <file>...           replay backups (oldest first) into the database
+//   node server/cli.js snapshot                    write a full snapshot (database + pictures) now
+//   node server/cli.js restore-snapshot <file>     put a snapshot back in place of the database (server stopped)
 //   node server/cli.js fetch-images [--limit=N]    download missing sign pictures from their Wikimedia link
 //   node server/cli.js complete-parameters [--dry-run]  give every national version of a sign with a value
 //        (speed, width…) the parameter and unit its siblings have (values left to fill in)
@@ -23,6 +25,7 @@ import { ROLE_RANK, checkPasswordPolicy, hashPassword } from './security.js';
 import { normalizeEntry, validateEntry } from './validation.js';
 import { cleanEmail, cleanName } from './routes/auth.js';
 import { restoreBackups, runBackup } from './backup.js';
+import { restoreSnapshot, runSnapshot } from './snapshot.js';
 import { fetchMissingImages, missingImages } from './fetch-images.js';
 import { completeParameters } from './parameters.js';
 import { pruneEmptyDesigns } from './prune-designs.js';
@@ -123,6 +126,13 @@ try {
     if (!positional.length) throw new Error('Usage: restore <backup file>...');
     const r = restoreBackups(openDatabase(config.database), config, positional);
     console.log(`Restored ${r.revisions} revisions, ${r.images} images, ${r.users} accounts. Re-run "npm run export" to update full_database.json.`);
+  } else if (cmd === 'snapshot') {
+    const r = await runSnapshot(openDatabase(config.database), config);
+    console.log(`Snapshot written: ${r.file} (${Math.round(r.bytes / 1e6)} MB, ${r.images} pictures)`);
+  } else if (cmd === 'restore-snapshot') {
+    if (positional.length !== 1) throw new Error('Usage: restore-snapshot <snapshot file> (stop the server first)');
+    const r = await restoreSnapshot(config, positional[0]);
+    console.log(`Database restored from ${positional[0]}; ${r.images} missing pictures written back.${r.kept ? ` The previous database is kept as ${r.kept}.` : ''} Start the server again.`);
   } else if (cmd === 'fetch-images') {
     const db = openDatabase(config.database);
     const { images } = createApp({ config, db });
@@ -162,7 +172,7 @@ try {
     console.log([...shown, moves.size > 20 ? `  … ${moves.size - 20} more` : null].filter(Boolean).join('\n'));
     console.log(`${dryRun ? 'Dry run: would renumber' : 'Renumbered'} ${moves.size} OTHER signs.`);
   } else {
-    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run] | renumber-others [--dry-run]');
+    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | snapshot | restore-snapshot <file> | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run] | renumber-others [--dry-run]');
     process.exit(cmd ? 1 : 0);
   }
 } catch (err) {
