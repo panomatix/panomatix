@@ -26,6 +26,9 @@ import { ApiError, rateLimit, requireUser } from '../security.js';
 import { CATEGORY_NAMES, normalizeEntry, validateEntry } from '../validation.js';
 import { DESIGN_LABELS, countries, newDesignFrom, place } from '../changeset.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
+import { designNumbers, isOfficialDesign } from '../design-order.js';
+
+export { isOfficialDesign };
 import { cleanComment, container, firstImage, loadRow, panelErrors, pruneEmptyOtherDesigns, writable } from './units.js';
 
 /** "VIENNA:A-01.1" / category "OTHER-A" -> "A". */
@@ -99,6 +102,7 @@ export function similarDesigns(ctx, reference, entry, index, { limit = 8 } = {})
     // the sign's own other designs share its name: that says nothing about them
     const nameScore = row.reference !== reference && srcWords.size && nameWords.size ? common / Math.max(srcWords.size, nameWords.size) : 0;
     let images = null;
+    let number = null;
     (e.officialSign?.designs ?? []).forEach((d, k) => {
       if (row.reference === reference && k === index) return;
       const look = lookScore(d, src);
@@ -112,8 +116,9 @@ export function similarDesigns(ctx, reference, entry, index, { limit = 8 } = {})
       const score = look * 50 + Math.min(shared.length, 3) * 15 + nameScore * 20 + (row.reference === reference ? 5 : 0);
       if (look < 0.5 && !shared.length) return; // too different to be the same sign
       images ??= ctx.vienna.get(row.reference, e);
+      number ??= designNumbers(ctx, row.reference, e);
       out.push({
-        reference: row.reference, name: e.name ?? {}, design: k, labels: pick(d), score: Math.round(score),
+        reference: row.reference, name: e.name ?? {}, design: k, number: number(k), labels: pick(d), score: Math.round(score),
         countries: Object.keys(d.jurisdictions ?? {}).length,
         image: images.find((im) => im.designs.includes(k))?.url ?? firstImage(ctx, d.jurisdictions),
         reasons: { same_look: look === 1, look: Math.round(look * 100), shared_codes: shared.slice(0, 5), close_name: nameScore >= 0.5, same_sign: row.reference === reference },
@@ -241,7 +246,7 @@ function moveEverything(src, dst, { closest = false } = {}) {
       }
       const how = place(dst.officialSign.designs[index], jur, data);
       const code = Object.values(data.languages ?? {})[0]?.code ?? jur;
-      moved.push(`${code} → design ${index + 1}${how === 'added' ? '' : ' (merged with the existing national sign)'}`);
+      moved.push({ code, index, how });
     }
     c.jurisdictions = {};
   }
@@ -275,26 +280,19 @@ export function gatherSigns(ctx, user, refs, { ts, version, versionOf, comment }
   const [tRow, ...others] = rows;
   const dst = entries.get(tRow.reference);
   const note = cleanComment(comment);
-  const lines = [];
+  const arrived = [];
   for (const row of others) {
     const src = entries.get(row.reference);
     const moved = moveEverything(src, dst, { closest: isConvention(tRow.reference) });
-    lines.push(`${row.reference}: ${moved.join(', ')}`);
+    arrived.push({ from: row.reference, moved });
     pruneEmptyOtherDesigns(src);
     if (!(dst.legacyReferences ?? []).includes(row.reference)) dst.legacyReferences = [...(dst.legacyReferences ?? []), row.reference];
     store(ctx, row, src, { userId: user.id, ts, deleted: true, comment: `${note ? `${note} — ` : ''}Near-identical sign: gathered into ${tRow.reference}` });
   }
+  const no = designNumbers(ctx, tRow.reference, dst);
+  const lines = arrived.map((a) => `${a.from}: ${a.moved.map((m) => `${m.code} → design ${no(m.index)}${m.how === 'added' ? '' : ' (merged with the existing national sign)'}`).join(', ')}`);
   store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Gathered near-identical signs: ${lines.join('; ')}`.slice(0, 2000) });
   return { into: tRow.reference, gathered: others.map((r) => r.reference), letters: rows.map((row) => otherLetter(row.reference)) };
-}
-
-/** Is design i of a Convention sign drawn by the Convention? It is when an official model shows its look; a sign
- *  without any official model falls back on the versions of the Convention given to the design. */
-export function isOfficialDesign(ctx, reference, entry, i) {
-  if (!reference.startsWith('VIENNA')) return false;
-  const models = ctx.vienna.get(reference, entry);
-  if (models.length) return models.some((im) => im.designs.includes(i));
-  return Boolean(entry.officialSign?.designs?.[i]?.versions?.length);
 }
 
 /** The designs the Convention draws (their official pictures are tied to their look) are moderators' business;
@@ -349,6 +347,7 @@ export function registerDesignRoutes(router) {
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       mayChange(ctx, user, row, entry, index, 'changed');
+      const no = designNumbers(ctx, row.reference, entry);
       const before = JSON.stringify(d);
       const look = lookOf(d);
       if (body.labels && typeof body.labels === 'object') {
@@ -364,10 +363,10 @@ export function registerDesignRoutes(router) {
       }
       if (JSON.stringify(d) === before) throw new ApiError(400, 'no_change', 'Nothing was changed.');
       const twin = designs.findIndex((o, k) => k !== index && labelsKey(o) === labelsKey(d));
-      if (twin >= 0) throw new ApiError(409, 'design_exists', `Design ${twin + 1} already has this look: merge the two designs instead.`);
+      if (twin >= 0) throw new ApiError(409, 'design_exists', `Design ${no(twin)} already has this look: merge the two designs instead.`);
       const what = lookOf(d) === look ? 'changed' : `changed: ${look} → ${lookOf(d)}`;
       const note = cleanComment(body.comment);
-      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${index + 1} ${what}` });
+      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${no(index)} ${what}` });
     });
     send(ctx, 200, { reference: ctx.params.ref, loc: `d${index}`, version: loadRow(ctx, ctx.params.ref).version });
   });
@@ -397,6 +396,7 @@ export function registerDesignRoutes(router) {
       const src = Number.isInteger(index) ? designs[index] : null;
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       mayChange(ctx, user, row, entry, index, 'moved');
+      const no = designNumbers(ctx, row.reference, entry);
       // the design as it is, without the Convention versions: the target sign does not draw it
       const moving = { ...structuredClone(src), versions: [] };
       let tRow = null;
@@ -438,9 +438,10 @@ export function registerDesignRoutes(router) {
       const empty = row.reference.startsWith('OTHER:') && countries(entry).size === 0;
       if (empty) target.legacyReferences = [...new Set([...(target.legacyReferences ?? []), row.reference])];
       const note = cleanComment(body.comment);
-      const what = `design ${index + 1} (${lookOf(src)}, ${added + merged} national sign(s))`;
+      const what = `design ${no(index)} (${lookOf(src)}, ${added + merged} national sign(s))`;
+      const intoNo = designNumbers(ctx, target.reference, target)(into);
       if (tRow) {
-        store(ctx, tRow, target, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}${what} moved from ${row.reference} into design ${into + 1}${merged ? `; ${merged} joined the same country's national sign` : ''}` });
+        store(ctx, tRow, target, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}${what} moved from ${row.reference} into design ${intoNo}${merged ? `; ${merged} joined the same country's national sign` : ''}` });
       } else {
         normalizeEntry(target);
         const errors = validateEntry(target);
@@ -449,7 +450,7 @@ export function registerDesignRoutes(router) {
         ctx.images.learnEntry(target);
         addRevision(ctx.db, { reference: target.reference, version: 1, action: 'create', entry: target, comment: `${note ? `${note} — ` : ''}New sign for ${what} of ${row.reference}`, userId: user.id, ts });
       }
-      store(ctx, row, entry, { userId: user.id, ts, deleted: empty, comment: `${note ? `${note} — ` : ''}Design ${index + 1} moved to ${target.reference}${empty ? `; no country left: merged into ${target.reference}` : ''}` });
+      store(ctx, row, entry, { userId: user.id, ts, deleted: empty, comment: `${note ? `${note} — ` : ''}Design ${no(index)} moved to ${target.reference}${empty ? `; no country left: merged into ${target.reference}` : ''}` });
       const renamed = renumberOthers(ctx.db, [otherLetter(row.reference), otherLetter(target.reference)], { userId: user.id, ts });
       result = { reference: renamed.get(target.reference) ?? target.reference, loc: `d${into}`, from: renamed.get(row.reference) ?? row.reference, deleted: empty, moved: added + merged, merged };
     });
@@ -479,12 +480,13 @@ export function registerDesignRoutes(router) {
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       if (!dst) throw new ApiError(400, 'unknown_design', `${row.reference} has no design ${Number(into) + 1}.`);
       mayChange(ctx, user, row, entry, index, 'merged');
+      const no = designNumbers(ctx, row.reference, entry);
       const { added, merged } = absorbDesign(dst, src);
       designs.splice(index, 1);
       const left = into > index ? into - 1 : into;
       const moved = added + merged ? ` (${added + merged} national sign(s)${merged ? `, ${merged} joined to the same country's` : ''})` : '';
       const note = cleanComment(body.comment);
-      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${index + 1} (${lookOf(src)}) merged into design ${into + 1} (${lookOf(dst)})${moved}` });
+      store(ctx, row, entry, { userId: user.id, ts: now(), comment: `${note ? `${note} — ` : ''}Design ${no(index)} (${lookOf(src)}) merged into design ${no(into)} (${lookOf(dst)})${moved}` });
       result = { reference: row.reference, loc: `d${left}`, moved: added + merged, merged };
     });
     send(ctx, 200, { ...result, version: loadRow(ctx, result.reference).version });
@@ -510,19 +512,19 @@ export function registerDesignRoutes(router) {
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       mayChange(ctx, user, row, entry, index, 'removed');
+      const no = designNumbers(ctx, row.reference, entry);
       const units = Object.entries(d.jurisdictions ?? {});
       let where = '';
       if (units.length && national === 'move') {
         if (body.to === `d${index}`) throw new ApiError(400, 'same_location', 'Choose another place for its national signs.');
         const dest = container(entry, body.to);
         for (const [jur, data] of units) place(dest.c, jur, data);
-        const left = dest.kind === 'design' && dest.index > index ? dest.index - 1 : dest.index;
-        where = ` (${units.length} national sign(s) moved to ${dest.kind === 'design' ? 'design' : 'related sign'} ${left + 1})`;
+        where = ` (${units.length} national sign(s) moved to ${dest.kind === 'design' ? `design ${no(dest.index)}` : `related sign ${dest.index + 1}`})`;
       } else if (units.length) {
         where = ` (with its ${units.length} national sign(s): ${units.map(([, j]) => Object.values(j.languages ?? {})[0]?.code ?? j.countryCode).join(', ')})`;
       }
       designs.splice(index, 1);
-      store(ctx, row, entry, { userId: user.id, ts, comment: `${cleanComment(body.comment) ? `${cleanComment(body.comment)} — ` : ''}Design ${index + 1} removed${where}` });
+      store(ctx, row, entry, { userId: user.id, ts, comment: `${cleanComment(body.comment) ? `${cleanComment(body.comment)} — ` : ''}Design ${no(index)} removed${where}` });
       // the number of countries may have changed: OTHER signs are numbered by it
       const renamed = national === 'delete' ? renumberOthers(ctx.db, [otherLetter(row.reference)], { userId: user.id, ts }) : new Map();
       result = { reference: renamed.get(row.reference) ?? row.reference };
@@ -587,7 +589,7 @@ export function registerDesignRoutes(router) {
       entry.officialSign.designs.push(design);
       index = entry.officialSign.designs.length - 1;
       const look = DESIGN_LABELS.map((k) => design[k]).filter((v) => v && v !== 'none').join(' ');
-      store(ctx, row, entry, { userId: user.id, ts: now(), comment: cleanComment(body.comment) || `Unofficial design ${index + 1} added (${look})` });
+      store(ctx, row, entry, { userId: user.id, ts: now(), comment: cleanComment(body.comment) || `Unofficial design ${designNumbers(ctx, row.reference, entry)(index)} added (${look})` });
     });
     send(ctx, 201, { reference: ctx.params.ref, loc: `d${index}`, version: loadRow(ctx, ctx.params.ref).version });
   });
@@ -637,13 +639,15 @@ export function registerDesignRoutes(router) {
         delete a.c.jurisdictions[a.jur];
         const how = place(d, a.jur, a.data);
         const code = Object.values(a.data.languages ?? {})[0]?.code ?? a.jur;
-        moved.push(`${code} → design ${index + 1}${how === 'added' ? '' : ' (merged with the existing national sign)'}`);
+        moved.push({ code, index, how });
       }
       pruneEmptyOtherDesigns(src);
+      const no = designNumbers(ctx, into, dst);
+      const lines = moved.map((m) => `${m.code} → design ${no(m.index)}${m.how === 'added' ? '' : ' (merged with the existing national sign)'}`);
       const empty = countries(src).size === 0;
       if (empty && !(dst.legacyReferences ?? []).includes(from)) dst.legacyReferences = [...(dst.legacyReferences ?? []), from];
       const note = cleanComment(body.comment);
-      store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Merged from ${from}: ${moved.join(', ')}`.slice(0, 2000) });
+      store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Merged from ${from}: ${lines.join(', ')}`.slice(0, 2000) });
       store(ctx, row, src, {
         userId: user.id, ts, deleted: empty,
         comment: `${note ? `${note} — ` : ''}${moved.length} national sign(s) moved to ${into}${empty ? `; no country left: merged into ${into}` : ''}`,

@@ -11,7 +11,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
 import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
-import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
+import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -272,7 +272,7 @@ function pairedValues(kinds, jur, v) {
 /** The national signs of every design, grouped by kind; a national sign of two kinds shows in both. */
 function kindsView(ctx, designs, kinds) {
   const groups = new Map(kinds.values.map((x) => [x.value, []])); // every kind, even without national sign yet
-  designs.forEach((d, i) => Object.entries(d.jurisdictions ?? {}).forEach(([jurKey, jur]) => {
+  orderOf(ctx.sign).forEach((i) => Object.entries(designs[i].jurisdictions ?? {}).forEach(([jurKey, jur]) => {
     const values = kindsOf(kinds, jur).length ? kindsOf(kinds, jur) : [null];
     for (const v of values) groups.set(v, [...(groups.get(v) ?? []), { i, jurKey, jur }]);
   }));
@@ -281,9 +281,9 @@ function kindsView(ctx, designs, kinds) {
   const name = (v) => (v === null ? t('Kind not given') : kindLabel(kinds.values.find((x) => x.value === v)?.label) || v.replace(/_/g, ' '));
   return h('div.by-type', {}, [...groups].sort((a, b) => rank(a[0]) - rank(b[0]) || String(a[0]).localeCompare(String(b[0]))).map(([v, items]) => h('section.type-group', {},
     h('h3', {}, name(v), ' ', h('span.muted', {}, `(${items.length})`)),
-    items.length ? h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || a.i - b.i).map(({ i, jurKey, jur }) => {
-      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), jurKey, jur, { hide: [kinds.parameter] });
-      tile.querySelector('.tile-badges')?.prepend(h('span.badge.design-badge', { title: lookText(designs[i]) }, t('Design {n}', { n: i + 1 })));
+    items.length ? h('div.tiles', {}, items.sort((a, b) => pretty(a.jurKey).localeCompare(pretty(b.jurKey)) || designNo(ctx.sign, a.i) - designNo(ctx.sign, b.i)).map(({ i, jurKey, jur }) => {
+      const tile = unitTile(ctx, `d${i}`, t('Design {n}', { n: designNo(ctx.sign, i) }), jurKey, jur, { hide: [kinds.parameter] });
+      tile.querySelector('.tile-badges')?.prepend(h('span.badge.design-badge', { title: lookText(designs[i]) }, t('Design {n}', { n: designNo(ctx.sign, i) })));
       // the paired parameter: only its values that go with this kind
       const shown = kinds.pairedWith && v !== null ? tile.querySelector(`.tile-params .param[data-key="${kinds.pairedWith}"]`) : null;
       if (shown) shown.textContent = pairedValues(kinds, jur, v).join(' · ');
@@ -424,7 +424,7 @@ function officialStrip(ctx, heroImg) {
  *  Saving sends the whole entry with the version that was read, so a concurrent edit is detected. */
 function wikidataOf(ctx, where = null, i = 0) {
   const target = (data) => (where === 'd' ? data.officialSign.designs[i] : where === 'r' ? data.relatedSigns[i] : data);
-  const what = where === 'd' ? `design ${i + 1}` : where === 'r' ? `related sign ${i + 1}` : 'sign'; // history comments stay in English
+  const what = where === 'd' ? `design ${designNo(ctx.sign, i)}` : where === 'r' ? `related sign ${i + 1}` : 'sign'; // history comments stay in English
   const value = target(ctx.sign.data).wikidata;
   if (!ctx.editable && (!value || value === EMPTY_WIKIDATA)) return null;
   return wikidataField({
@@ -461,7 +461,7 @@ function designPanel(ctx, d, i) {
         ? official.map((im) => downloadable(h('img', { src: im.url, alt: im.name, title: t('Official model (Vienna Convention)') }), im.url))
         : downloadable(h('img', { src: national, alt: '', title: t('No official model: picture of the first country using this design') }), national)) : null,
       h('div', {},
-        h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.sign, i) ? h('span.badge.warn', { title: t('No official model of the Convention shows this design: some countries use it.') }, t('unofficial')) : null),
+        h('h3', {}, t('Design {n}', { n: designNo(ctx.sign, i) }), isUnofficial(ctx.sign, i) ? h('span.badge.warn', { title: t('No official model of the Convention shows this design: some countries use it.') }, t('unofficial')) : null),
         h('p.design-look', {}, lookText(d) || '—'),
         d.mirrored ? h('p.small.muted', {}, t('mirrored')) : null,
         ctx.editable ? h('p.small.muted', {},
@@ -480,7 +480,7 @@ function designPanel(ctx, d, i) {
               icon('trash'), h('span', {}, h('strong', {}, t('Delete the design')), h('small', {}, t('Its countries can move elsewhere first')))),
           ]) : null),
         d.notes?.length ? h('ul.notes', {}, d.notes.map((n) => h('li', {}, n))) : null)),
-    tilesGrid(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), d.jurisdictions, d),
+    tilesGrid(ctx, `d${i}`, t('Design {n}', { n: designNo(ctx.sign, i) }), d.jurisdictions, d),
   ];
 }
 
@@ -591,11 +591,12 @@ export async function viewSign(ref) {
   const toggleEdit = () => { setEditMode(!editing); navigate(`#${currentPath()}`); };
   const selectTab = (key, scroll) => ctx.selectors.find((x) => x.keys.has(key))?.select(key, scroll);
   const designs = d.officialSign.designs;
-  const hero = ctx.official[0]?.url ?? firstImage(designs[0]?.jurisdictions, s.images) ?? Object.values(s.images)[0]?.[0];
+  const first = orderOf(s)[0];
+  const hero = ctx.official.find((im) => im.designs.includes(first))?.url ?? ctx.official[0]?.url ?? firstImage(designs[first]?.jurisdictions, s.images) ?? Object.values(s.images)[0]?.[0];
   const heroImg = h('img.hero-img', { src: hero, alt: displayName(d.name) || ref, title: displayName(d.name) });
 
-  const designItems = designs.map((x, i) => ({
-    key: `d${i}`, label: isUnofficial(s, i) ? `${t('Design {n}', { n: i + 1 })} · ${t('unofficial')}` : t('Design {n}', { n: i + 1 }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
+  const designItems = orderOf(s).map((i) => [designs[i], i]).map(([x, i]) => ({
+    key: `d${i}`, label: isUnofficial(s, i) ? `${t('Design {n}', { n: designNo(s, i) })} · ${t('unofficial')}` : t('Design {n}', { n: designNo(s, i) }), props: x, count: Object.keys(x.jurisdictions ?? {}).length,
     image: ctx.official.find((im) => im.designs.includes(i))?.url ?? firstImage(x.jurisdictions, s.images),
     render: () => designPanel(ctx, x, i),
   }));

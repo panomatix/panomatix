@@ -46,6 +46,11 @@ export const isUnofficial = (sign, i) => {
   return !sign.data.officialSign.designs[i]?.versions?.length;
 };
 
+/** Indexes of the designs in the order they are shown (the server's: official first, then by countries). */
+export const orderOf = (sign) => sign.design_order ?? (sign.data.officialSign?.designs ?? []).map((_, i) => i);
+/** The number design i is shown with. */
+export const designNo = (sign, i) => orderOf(sign).indexOf(i) + 1 || i + 1;
+
 // --- Add a design ------------------------------------------------------------------------------
 
 export async function openAddDesignDialog(sign, voc) {
@@ -147,7 +152,7 @@ function suggestions(ref, i, { skipOwn = false, onChoose }) {
     },
     x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
     h('span.sug-text', {},
-      h('span', {}, h('code.ref', {}, x.reference), ' · ', t('Design {n}', { n: x.design + 1 })),
+      h('span', {}, h('code.ref', {}, x.reference), ' · ', t('Design {n}', { n: x.number ?? x.design + 1 })),
       h('span.sug-name', {}, displayName(x.name)),
       h('span.small.muted', {}, lookText(x.labels), ' · ', t('{n} countries', { n: x.countries })),
       h('span.small.sug-why', {}, reasons(x.reasons)))))));
@@ -158,9 +163,10 @@ function suggestions(ref, i, { skipOwn = false, onChoose }) {
 // --- Merge an OTHER sign ------------------------------------------------------------------------
 
 /** Every place of a sign holding national signs: its designs, then its related signs. */
-function places(data) {
+function places(sign) {
+  const data = sign.data;
   return [
-    ...(data.officialSign?.designs ?? []).map((c, i) => ({ loc: `d${i}`, c, label: t('Design {n}', { n: i + 1 }) })),
+    ...orderOf(sign).map((i) => ({ loc: `d${i}`, c: data.officialSign.designs[i], label: t('Design {n}', { n: designNo(sign, i) }) })),
     ...(data.relatedSigns ?? []).map((c, i) => ({ loc: `r${i}`, c, label: `${t('Related sign')} · ${displayName(c.name) || c.reference}` })),
   ].filter((p) => Object.keys(p.c.jurisdictions ?? {}).length);
 }
@@ -182,14 +188,14 @@ export async function openMergeDialog(sign, { imageOf }) {
     const designs = target.data.officialSign.designs;
     const official = target.vienna_images ?? [];
     const designImage = (d, i) => official.find((im) => im.designs.includes(i))?.url ?? imageOf(d.jurisdictions, target.images);
-    const optionLabel = (d, i) => `${t('Design {n}', { n: i + 1 })} — ${lookText(d)}${isUnofficial(target, i) ? ` (${t('unofficial')})` : ''}`;
+    const optionLabel = (d, i) => `${t('Design {n}', { n: designNo(target, i) })} — ${lookText(d)}${isUnofficial(target, i) ? ` (${t('unofficial')})` : ''}`;
     const options = (look) => [
       h('option', { value: '' }, t('Leave it here')),
-      designs.map((d, i) => h('option', { value: String(i) }, optionLabel(d, i))),
+      orderOf(target).map((i) => h('option', { value: String(i) }, optionLabel(designs[i], i))),
       h('option', { value: 'new' }, t('New unofficial design ({look})', { look })),
     ];
     const rows = [];
-    const groups = places(sign.data).map((p) => {
+    const groups = places(sign).map((p) => {
       const look = lookText(p.c);
       const match = designs.findIndex((d) => sameLook(d, p.c));
       const initial = match >= 0 ? String(match) : 'new';
@@ -230,11 +236,14 @@ export async function openMergeDialog(sign, { imageOf }) {
     };
     body.replaceChildren(
       h('p', {}, h('a', { href: signHref(into) }, h('code.ref', {}, into)), ' — ', displayName(target.data.name)),
-      h('div.loc-grid', {}, designs.map((d, i) => h('div.loc-card', {},
-        designImage(d, i) ? h('img', { src: designImage(d, i), alt: '' }) : null,
-        h('span.loc-label', {}, t('Design {n}', { n: i + 1 }), isUnofficial(target, i) ? h('span.badge.warn', {}, t('unofficial')) : null),
-        h('span.loc-props', {}, lookText(d)),
-        h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))),
+      h('div.loc-grid', {}, orderOf(target).map((i) => {
+        const d = designs[i];
+        return h('div.loc-card', {},
+          designImage(d, i) ? h('img', { src: designImage(d, i), alt: '' }) : null,
+          h('span.loc-label', {}, t('Design {n}', { n: designNo(target, i) }), isUnofficial(target, i) ? h('span.badge.warn', {}, t('unofficial')) : null),
+          h('span.loc-props', {}, lookText(d)),
+          h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length })));
+      })),
       h('h4', {}, t('Where each national sign goes')),
       ...groups,
       h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Merge'))));
@@ -273,7 +282,7 @@ export function openEditDesignDialog(sign, i, voc) {
       navigate(`${signHref(ref)}?tab=d${i}`);
     } catch (err) { toast(err.message, 'error'); }
   };
-  const { close } = modal('dialog.wide', t('Edit design {n}', { n: i + 1 }),
+  const { close } = modal('dialog.wide', t('Edit design {n}', { n: designNo(sign, i) }),
     ref.startsWith('VIENNA') && !isUnofficial(sign, i) ? h('p.banner', {}, t('The Convention draws this design: its official model is found by its look. Change it only to correct a mistake.')) : null,
     h('h4', {}, t('Look')),
     h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, t(LABEL_NAMES[k] ?? k)), selects[k]))),
@@ -303,7 +312,7 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
     const imageFor = (d, k) => official.find((im) => im.designs.includes(k))?.url ?? imageOf(d.jurisdictions, target.images);
     const own = tRef === ref;
     chosen = null;
-    cards.replaceChildren(...tDesigns.map((d, k) => (own && k === i ? null : h('button.loc-card', {
+    cards.replaceChildren(...orderOf(target).map((k) => [tDesigns[k], k]).map(([d, k]) => (own && k === i ? null : h('button.loc-card', {
       type: 'button', dataset: { design: k },
       onclick: (e) => {
         chosen = k;
@@ -311,7 +320,7 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       },
     },
     imageFor(d, k) ? h('img', { src: imageFor(d, k), alt: '' }) : null,
-    h('span.loc-label', {}, t('Design {n}', { n: k + 1 }), isUnofficial(target, k) ? h('span.badge.warn', {}, t('unofficial')) : null),
+    h('span.loc-label', {}, t('Design {n}', { n: designNo(target, k) }), isUnofficial(target, k) ? h('span.badge.warn', {}, t('unofficial')) : null),
     h('span.loc-props', {}, lookText(d)),
     h('span.loc-count', {}, t('{n} countries', { n: Object.keys(d.jurisdictions ?? {}).length }))))).filter(Boolean));
     if (!cards.children.length) cards.append(h('p.muted', {}, t('This sign has no other design.')));
@@ -339,8 +348,8 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
     if (chosen === null) { toast(t('Choose the design to merge into.'), 'error'); return; }
     const tRef = target.data.reference;
     const own = tRef === ref;
-    const into = own ? t('design {m}', { m: chosen + 1 }) : `${tRef} · ${t('design {m}', { m: chosen + 1 })}`;
-    const ask = t('Merge design {n} into {into}? Its {k} national sign(s) join it, then design {n} is removed from {ref}.', { n: i + 1, into, k: units.length, ref })
+    const into = own ? t('design {m}', { m: designNo(target, chosen) }) : `${tRef} · ${t('design {m}', { m: designNo(target, chosen) })}`;
+    const ask = t('Merge design {n} into {into}? Its {k} national sign(s) join it, then design {n} is removed from {ref}.', { n: designNo(sign, i), into, k: units.length, ref })
       + (!own && emptied ? ` ${t('{ref} will then be empty and deleted (it can be restored from its history).', { ref })}` : '');
     if (!(await confirmDialog(ask))) return;
     try {
@@ -362,7 +371,7 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b.dataset.design === String(k)));
     },
   });
-  const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: i + 1 }),
+  const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: designNo(sign, i) }),
     h('p', {}, lookText(designs[i])),
     h('p.muted', {}, units.length
       ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with everything of both.', { n: units.length })
@@ -424,10 +433,11 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
       h('h4', {}, t('Where its national signs go')),
       h('div.loc-grid', {},
         card('new', [h('span.loc-label', {}, t('As a new design')), h('span.loc-props', {}, lookText(d))]),
-        tDesigns.map((x, k) => {
+        orderOf(target).map((k) => {
+          const x = tDesigns[k];
           const img = official.find((im) => im.designs.includes(k))?.url ?? imageOf(x.jurisdictions, target.images);
           return card(k, [img ? h('img', { src: img, alt: '' }) : null,
-            h('span.loc-label', {}, t('Into design {n}', { n: k + 1 })),
+            h('span.loc-label', {}, t('Into design {n}', { n: designNo(target, k) })),
             h('span.loc-props', {}, lookText(x)),
             h('span.loc-count', {}, t('{n} countries', { n: Object.keys(x.jurisdictions ?? {}).length }))]);
         })));
@@ -451,7 +461,7 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
       Object.assign(body, { to: target.data.reference, to_version: target.version, into });
       where = target.data.reference;
     }
-    const ask = t('Move design {n} and its {k} national sign(s) to {where}?', { n: i + 1, k: units, where })
+    const ask = t('Move design {n} and its {k} national sign(s) to {where}?', { n: designNo(sign, i), k: units, where })
       + (emptied ? ` ${t('{ref} will then be empty and deleted (it can be restored from its history).', { ref })}` : '');
     if (!(await confirmDialog(ask))) return;
     try {
@@ -462,7 +472,7 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
       navigate(r.deleted ? `${signHref(r.reference)}?tab=${r.loc}` : signHref(r.from ?? ref));
     } catch (err) { toast(err.message, 'error'); }
   };
-  const { close } = modal('dialog.wide', t('Move design {n} to another sign', { n: i + 1 }),
+  const { close } = modal('dialog.wide', t('Move design {n} to another sign', { n: designNo(sign, i) }),
     h('p', {}, lookText(d), ' · ', t('{n} national sign(s)', { n: units })),
     h('p.muted', {}, t('Every national sign of the design goes with it: codes, texts, panels and parameters. A country already in the design it joins keeps one national sign with everything of both.')),
     h('div.stack', {},
@@ -493,7 +503,7 @@ export function openDeleteDesignDialog(sign, i) {
   const designs = sign.data.officialSign.designs;
   const units = Object.entries(designs[i].jurisdictions ?? {});
   const targets = [
-    ...designs.map((d, k) => ({ loc: `d${k}`, label: `${t('Design {n}', { n: k + 1 })} — ${lookText(d)}`, d })).filter((x) => x.loc !== `d${i}`),
+    ...orderOf(sign).filter((k) => k !== i).map((k) => ({ loc: `d${k}`, label: `${t('Design {n}', { n: designNo(sign, k) })} — ${lookText(designs[k])}`, d: designs[k] })),
     ...(sign.data.relatedSigns ?? []).map((r, k) => ({ loc: `r${k}`, label: `${t('Related sign')} · ${displayName(r.name) || r.reference}` })),
   ];
   const same = targets.find((x) => x.d && sameLook(x.d, designs[i]));
@@ -508,7 +518,7 @@ export function openDeleteDesignDialog(sign, i) {
   const submit = async () => {
     const national = deleteRadio.querySelector('input').checked ? 'delete' : 'move';
     if (units.length && national === 'delete'
-      && !(await confirmDialog(t('Delete design {n} and its {m} national sign(s)?', { n: i + 1, m: units.length })))) return;
+      && !(await confirmDialog(t('Delete design {n} and its {m} national sign(s)?', { n: designNo(sign, i), m: units.length })))) return;
     try {
       const r = await del(`${signPath(ref)}/designs/${i}`, { version: sign.version, national, to: to.value, comment: comment.value });
       toast(t('Design deleted.'));
@@ -519,7 +529,7 @@ export function openDeleteDesignDialog(sign, i) {
       navigate(`${signHref(r.reference)}${tab ? `?tab=${tab}` : ''}`);
     } catch (err) { toast(err.message, 'error'); }
   };
-  const { close } = modal('dialog', t('Delete design {n}', { n: i + 1 }),
+  const { close } = modal('dialog', t('Delete design {n}', { n: designNo(sign, i) }),
     h('p', {}, lookText(designs[i])),
     units.length
       ? [h('p', {}, t('This design holds {n} national sign(s): {list}', { n: units.length, list: units.map(([k]) => pretty(k)).join(', ') })),

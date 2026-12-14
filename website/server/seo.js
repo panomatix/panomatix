@@ -4,6 +4,7 @@
 import { CATEGORY_NAMES } from './validation.js';
 import { mediaUrl } from './images.js';
 import { signNeighbours } from './db.js';
+import { designOrder } from './design-order.js';
 import { Router, send } from './http.js';
 import { ApiError } from './security.js';
 
@@ -288,7 +289,9 @@ function signPage(ctx, lang, ref) {
   const row = ctx.db.prepare('SELECT reference, category, data, deleted, updated_at FROM signs WHERE reference=?').get(ref);
   if (!row || row.deleted) return notFound(ctx, lang);
   const entry = JSON.parse(row.data);
-  const rows = nationalRows(ctx, entry, lang);
+  // the picture of a country comes from its design shown first
+  const designs = designOrder(ctx, ref, entry).map((i) => entry.officialSign.designs[i]);
+  const rows = nationalRows(ctx, { ...entry, officialSign: { ...entry.officialSign, designs } }, lang);
   const name = nameOf(entry, lang) || shortRef(ref);
   const n = rows.length;
   const image = mainImage(ctx, ref, rows);

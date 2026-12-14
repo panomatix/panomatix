@@ -216,7 +216,7 @@ export async function viewCompare() {
             ? h('td.none.addable', { title: `${pretty(c.key)} — ${t('not used')} · ${t('click to add')}` }, h('button.addcell', { type: 'button', 'aria-label': `${t('Add')} ${pretty(c.key)} — ${r.reference}`, onclick: edit }, icon('plus')))
             : h('td.none', { title: `${pretty(c.key)} — ${t('not used')}` }, '—');
         }
-        const title = [`${pretty(c.key)}: ${cell.codes.join(', ')}`, r.designs > 1 ? `${t('Design {n}', { n: cell.design })} — ${cell.design_label}` : cell.design_label, cell.panels ? t('Additional panels') : ''].filter(Boolean).join('\n');
+        const title = [`${pretty(c.key)}: ${cell.codes.join(', ')}`, r.designs > 1 ? `${t('Design {n}', { n: cell.design_number ?? cell.design })} — ${cell.design_label}` : cell.design_label, cell.panels ? t('Additional panels') : ''].filter(Boolean).join('\n');
         return h('td', { title: session.user ? `${title}\n${t('Click to edit')}` : title },
           h('a', { href: signHref(r.reference), onclick: edit },
             cell.image ? h('img', { src: cell.image, alt: cell.codes[0], loading: 'lazy' }) : h('span.noimg-dot', {}, '○'),

@@ -1070,7 +1070,7 @@ describe('deleting a design', () => {
     s = (await sign(c, r.data.reference)).data;
     assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium']]);
     const hist = JSON.stringify((await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}/revisions`)).data);
-    assert.ok(hist.includes('Design 1 removed (1 national sign(s) moved to design 1)'));
+    assert.ok(hist.includes('Design 1 removed (1 national sign(s) moved to design 2)'), hist); // the numbers as they were shown
     const q1 = r.data.reference;
     // a design the Convention draws: not for contributors
     const v = (await sign(c, 'VIENNA:B-01.1')).data;
@@ -1128,7 +1128,8 @@ describe('editing and merging designs', () => {
     s = (await sign(c, 'OTHER:Q2')).data;
     assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['austria', 'belgium', 'finland']]);
     const hist = JSON.stringify((await c.req('GET', '/api/v1/signs/OTHER%3AQ2/revisions')).data);
-    assert.ok(hist.includes('merged into design 2'), hist);
+    // numbered as shown: the design with the most countries is design 1
+    assert.ok(hist.includes('Design 3 (inverted_triangle yellow red) merged into design 1'), hist);
     // merging a design into itself, or into one that does not exist
     assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/0/merge', { version: s.version, into: 0 })).status, 400);
     assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AQ2/designs/0/merge', { version: s.version, into: 5 })).status, 400);
@@ -1748,5 +1749,28 @@ describe('previous and next sign', () => {
     const html = await (await fetch(`${base}/fr/signs/${list[0]}`)).text();
     assert.match(html, /rel="next"/);
     assert.doesNotMatch(html, /rel="prev"/);
+  });
+});
+
+describe('order of the designs', () => {
+  test('Convention designs first, most used first; designs without a country last; data keeps its order', async () => {
+    const before = db.prepare("SELECT data, version FROM signs WHERE reference='VIENNA:B-01.1'").get();
+    const entry = JSON.parse(before.data);
+    const base = entry.officialSign.designs[0];
+    const unit = Object.values(base.jurisdictions)[0];
+    const design = (background_color, versions, countries) => ({
+      ...structuredClone(base), background_color, versions,
+      jurisdictions: Object.fromEntries(countries.map((k) => [k, structuredClone(unit)])),
+    });
+    // 'orange' matches no official model: unofficial
+    entry.officialSign.designs = [design('orange', [], ['a', 'b', 'c']), design('white', ['2006'], []), design('white', ['2006'], ['a']), design('yellow', ['2006'], ['a', 'b'])];
+    storeSign(db, entry, { version: before.version + 1, userId: null, ts: now(), insert: false });
+    try {
+      const sign = (await new Client().req('GET', '/api/v1/signs/VIENNA%3AB-01.1')).data;
+      assert.deepEqual(sign.design_order, [3, 2, 0, 1]);
+      assert.equal(sign.data.officialSign.designs[0].background_color, 'orange', 'the data is not reordered');
+    } finally {
+      storeSign(db, JSON.parse(before.data), { version: before.version + 2, userId: null, ts: now(), insert: false });
+    }
   });
 });

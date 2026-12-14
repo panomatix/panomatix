@@ -3,6 +3,7 @@ import { mediaUrl } from '../images.js';
 import { send } from '../http.js';
 import { ApiError } from '../security.js';
 import { LIST_ORDER } from '../db.js';
+import { designOrder } from '../design-order.js';
 
 const MAX_COUNTRIES = 150;
 
@@ -53,11 +54,13 @@ export function registerCompareRoutes(router) {
     const items = rows.map((r) => {
       const d = JSON.parse(r.data);
       const cells = {};
-      (d.officialSign?.designs ?? []).forEach((design, di) => {
+      const order = designOrder(ctx, r.reference, d);
+      order.forEach((di, position) => {
+        const design = d.officialSign.designs[di];
         for (const [jk, jur] of Object.entries(design.jurisdictions ?? {})) {
           if (wanted && !wanted.has(jk)) continue;
           const codes = [...new Set(Object.values(jur.languages ?? {}).flatMap((l) => l.codes ?? []))];
-          const cell = (cells[jk] ??= { codes: [], design: di + 1, design_label: designLabel(design), image: null });
+          const cell = (cells[jk] ??= { codes: [], design: di + 1, design_number: position + 1, design_label: designLabel(design), image: null });
           cell.units = (cell.units ?? 0) + 1;
           for (const c of codes) if (!cell.codes.includes(c)) cell.codes.push(c);
           if (!cell.image) {

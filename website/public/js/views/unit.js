@@ -16,7 +16,7 @@ const unitPath = (ref, loc, jur) => `${signPath(ref)}/units/${encodeURIComponent
 export const codesOf = (jur) => [...new Set(Object.values(jur.languages ?? {}).flatMap((l) => l.codes ?? []))];
 export const mainCode = (jur) => Object.values(jur.languages ?? {}).find((l) => l.code)?.code ?? '';
 export const panelCount = (add) => Object.values(add ?? {}).reduce((n, slots) => n + slots.reduce((m, s) => m + s.reference.length, 0), 0);
-export const locLabel = (l) => (l.kind === 'design' ? t('Design {n}', { n: Number(l.loc.slice(1)) + 1 }) : `${t('Related sign')} · ${l.label}`);
+export const locLabel = (l) => (l.kind === 'design' ? t('Design {n}', { n: l.number ?? Number(l.loc.slice(1)) + 1 }) : `${t('Related sign')} · ${l.label}`);
 
 /** Generic modal; returns {dlg, close}. */
 export function modal(cls, title, ...content) {
@@ -489,7 +489,7 @@ export async function openCountrySigns(reference, jurKey, { editable = false, on
   const s = await get(signPath(reference));
   const d = s.data;
   const units = [
-    ...(d.officialSign?.designs ?? []).map((x, i) => ({ loc: `d${i}`, holder: x, label: t('Design {n}', { n: i + 1 }) })),
+    ...(s.design_order ?? []).map((i, position) => ({ loc: `d${i}`, holder: d.officialSign.designs[i], label: t('Design {n}', { n: position + 1 }) })),
     ...(d.relatedSigns ?? []).map((x, i) => ({ loc: `r${i}`, holder: x, label: `${t('Related sign')} · ${displayName(x.name) || x.reference}` })),
   ].filter((u) => u.holder.jurisdictions?.[jurKey]);
   const props = (x) => ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'prohibition_bar']

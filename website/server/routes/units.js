@@ -17,6 +17,7 @@ import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { suggestions } from './countries.js';
 import { place } from '../changeset.js';
+import { designNumbers, designOrder } from '../design-order.js';
 
 /** OSM tag of a national code: "fr:A1a" -> "FR:A1a". */
 const osmTag = (code) => { const i = code.indexOf(':'); return i < 0 ? code : `${code.slice(0, i).toUpperCase()}${code.slice(i)}`; };
@@ -82,8 +83,8 @@ export function firstImage(ctx, jurs) {
 /** Every place of a sign a national sign can sit in. */
 export function locations(ctx, reference, entry) {
   const official = ctx.vienna.get(reference, entry);
-  const designs = (entry.officialSign?.designs ?? []).map((d, i) => ({
-    loc: `d${i}`, kind: 'design', label: `Design ${i + 1}`,
+  const designs = designOrder(ctx, reference, entry).map((i, position) => ({ d: entry.officialSign.designs[i], i, number: position + 1 })).map(({ d, i, number }) => ({
+    loc: `d${i}`, kind: 'design', label: `Design ${number}`, number,
     props: Object.fromEntries(DESIGN_PROPS.filter((p) => d[p] !== undefined && d[p] !== null && d[p] !== 'none').map((p) => [p, d[p]])),
     countries: Object.keys(d.jurisdictions ?? {}),
     image: official.find((im) => im.designs.includes(i))?.url ?? firstImage(ctx, d.jurisdictions),
@@ -210,10 +211,11 @@ export function registerUnitRoutes(router) {
       const { c } = container(entry, loc);
       const data = c.jurisdictions[jur];
       if (!data) throw new ApiError(404, 'not_found', `${jur} has no national sign there.`);
+      const no = designNumbers(ctx, row.reference, entry);
       delete c.jurisdictions[jur];
       const code = Object.values(data.languages ?? {})[0]?.code ?? jur;
       const pruned = pruneEmptyOtherDesigns(entry);
-      const note = pruned.length ? ` (empty design ${pruned.map((i) => i + 1).join(', ')} removed)` : '';
+      const note = pruned.length ? ` (empty design ${pruned.map((i) => no(i)).join(', ')} removed)` : '';
       save(ctx, row, entry, { userId: user.id, ts, comment: (cleanComment(body.comment) || `${code}: removed`) + note });
     });
     const row = loadRow(ctx, ctx.params.ref);
@@ -247,6 +249,8 @@ export function registerUnitRoutes(router) {
       if (!same) writable(tRow);
       const tEntry = same ? entry : JSON.parse(tRow.data);
       const dest = container(tEntry, to.loc);
+      const no = designNumbers(ctx, row.reference, entry);
+      const tNo = designNumbers(ctx, tRow.reference, tEntry);
       const moved = [];
       let merged = 0;
       for (const jur of jurs) {
@@ -259,9 +263,8 @@ export function registerUnitRoutes(router) {
         moved.push(Object.values(data.languages ?? {})[0]?.code ?? jur);
       }
       const pruned = pruneEmptyOtherDesigns(entry);
-      const destIndex = same && dest.kind === 'design' ? Number(shiftLoc(to.loc, pruned).slice(1)) : dest.index;
-      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${destIndex + 1}` : `related sign ${destIndex + 1}`}`;
-      const note = pruned.length ? ` (empty design ${pruned.map((i) => i + 1).join(', ')} removed)` : '';
+      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}` : `related sign ${dest.index + 1}`}`;
+      const note = pruned.length ? ` (empty design ${pruned.map((i) => no(i)).join(', ')} removed)` : '';
       const list = moved.length > 12 ? `${moved.slice(0, 12).join(', ')} and ${moved.length - 12} more` : moved.join(', ');
       save(ctx, row, entry, { userId: user.id, ts, comment: (cleanComment(body.comment) || `${list}: moved to ${where}`) + note });
       if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${list}: moved from ${row.reference}` });
@@ -296,6 +299,8 @@ export function registerUnitRoutes(router) {
       if (!same) writable(tRow);
       const tEntry = same ? entry : JSON.parse(tRow.data);
       const dest = container(tEntry, to.loc);
+      const no = designNumbers(ctx, row.reference, entry);
+      const tNo = designNumbers(ctx, tRow.reference, tEntry);
       if (split) {
         // one variant: the others stay; it joins the country's national sign there, if any
         from.c.jurisdictions[jur] = split.rest;
@@ -311,9 +316,8 @@ export function registerUnitRoutes(router) {
       }
       // The design it leaves may now be empty (signs outside the Convention only).
       const pruned = pruneEmptyOtherDesigns(entry);
-      const destIndex = same && dest.kind === 'design' ? Number(shiftLoc(to.loc, pruned).slice(1)) : dest.index;
-      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${destIndex + 1}` : `related sign ${destIndex + 1}`}`;
-      const note = pruned.length ? ` (empty design ${pruned.map((i) => i + 1).join(', ')} removed)` : '';
+      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}` : `related sign ${dest.index + 1}`}`;
+      const note = pruned.length ? ` (empty design ${pruned.map((i) => no(i)).join(', ')} removed)` : '';
       const comment = (cleanComment(body.comment) || `${code}: ${split ? 'variant ' : ''}moved to ${where}`) + note;
       save(ctx, row, entry, { userId: user.id, ts, comment });
       if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${code}: moved from ${row.reference}` });

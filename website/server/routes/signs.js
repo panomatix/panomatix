@@ -5,6 +5,7 @@ import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
+import { designOrder } from '../design-order.js';
 
 const userName = (db, id) => (id == null ? null : db.prepare('SELECT id, display_name FROM users WHERE id=?').get(id) ?? null);
 
@@ -53,6 +54,7 @@ function fullSign(ctx, row) {
     updated_at: row.updated_at,
     updated_by: userName(ctx.db, row.updated_by),
     data,
+    design_order: designOrder(ctx, row.reference, data),
     images: imagesForEntry(ctx.images, data),
     vienna_images: ctx.vienna.get(row.reference, data),
     panel_images: panelImagesOf(ctx, data),
