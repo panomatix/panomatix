@@ -5,7 +5,7 @@ import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
-import { designOrder } from '../design-order.js';
+import { coverPicture, designOrder } from '../design-order.js';
 
 const userName = (db, id) => (id == null ? null : db.prepare('SELECT id, display_name FROM users WHERE id=?').get(id) ?? null);
 
@@ -99,19 +99,11 @@ function panelImagesOf(ctx, entry) {
 }
 
 function thumbnail(ctx, reference, country, entry) {
-  const official = !country && ctx.vienna.main(reference);
-  if (official) return { code: reference, url: official, official: true };
-  const rows = country
-    ? ctx.db.prepare('SELECT code FROM sign_codes WHERE reference=? AND (country_code=? OR jurisdiction=?)').all(reference, country, country)
-    : ctx.db.prepare('SELECT code FROM sign_codes WHERE reference=?').all(reference);
-  for (const { code } of rows) {
-    const hit = ctx.images.lookup(code);
-    if (!hit.length) continue;
-    // A national picture: its panels go with it (the official model of the Convention gets none).
-    const jur = [...jurisdictionsOf(entry)].find((j) => Object.values(j.languages ?? {}).some((l) => l.codes?.includes(code)));
-    return { code, url: mediaUrl(hit[0]), panels: jur ? panelPictures(ctx, jur.additional) : null };
-  }
-  return null;
+  const picture = coverPicture(ctx, reference, entry, { country });
+  if (!picture) return null;
+  if (picture.official) return { code: picture.code, url: picture.url, official: true };
+  // A national picture: its panels go with it (the official model of the Convention gets none).
+  return { code: picture.code, url: picture.url, panels: panelPictures(ctx, picture.unit.additional) };
 }
 
 function intParam(ctx, name, def, min, max) {

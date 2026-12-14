@@ -592,7 +592,7 @@ export async function viewSign(ref) {
   const selectTab = (key, scroll) => ctx.selectors.find((x) => x.keys.has(key))?.select(key, scroll);
   const designs = d.officialSign.designs;
   const first = orderOf(s)[0];
-  const hero = ctx.official.find((im) => im.designs.includes(first))?.url ?? ctx.official[0]?.url ?? firstImage(designs[first]?.jurisdictions, s.images) ?? Object.values(s.images)[0]?.[0];
+  const hero = ctx.official.find((im) => im.designs.includes(first))?.url ?? firstImage(designs[first]?.jurisdictions, s.images) ?? ctx.official[0]?.url ?? Object.values(s.images)[0]?.[0];
   const heroImg = h('img.hero-img', { src: hero, alt: displayName(d.name) || ref, title: displayName(d.name) });
 
   const designItems = orderOf(s).map((i) => [designs[i], i]).map(([x, i]) => ({

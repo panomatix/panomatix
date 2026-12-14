@@ -3,7 +3,7 @@ import { mediaUrl } from '../images.js';
 import { send } from '../http.js';
 import { ApiError } from '../security.js';
 import { LIST_ORDER } from '../db.js';
-import { designOrder } from '../design-order.js';
+import { coverPicture, designOrder } from '../design-order.js';
 
 const MAX_COUNTRIES = 150;
 
@@ -78,7 +78,7 @@ export function registerCompareRoutes(router) {
         }
       });
       for (const jk of Object.keys(cells)) columns.get(jk).count += 1;
-      return { reference: r.reference, category: r.category, name: d.name ?? {}, designs: d.officialSign?.designs?.length ?? 0, vienna_image: ctx.vienna.main(r.reference), cells };
+      return { reference: r.reference, category: r.category, name: d.name ?? {}, designs: d.officialSign?.designs?.length ?? 0, vienna_image: r.reference.startsWith('VIENNA') ? coverPicture(ctx, r.reference, d)?.url ?? null : ctx.vienna.main(r.reference), cells };
     });
 
     // Columns: the requested countries in the requested order, otherwise every country found, alphabetically.

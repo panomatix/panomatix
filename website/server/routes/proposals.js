@@ -11,7 +11,8 @@ import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { renumberOthers } from '../renumber.js';
 import { gatherOrder, gatherSigns, jurisdictionsOf } from './designs.js';
-import { cleanComment, firstImage, loadRow, writable } from './units.js';
+import { coverPicture } from '../design-order.js';
+import { cleanComment, loadRow, writable } from './units.js';
 
 const MAX_SIGNS = 30;
 
@@ -54,10 +55,9 @@ export function registerProposalRoutes(router) {
         const row = ctx.db.prepare('SELECT category, data, deleted FROM signs WHERE reference=?').get(reference);
         if (!row) return { reference, missing: true };
         const e = JSON.parse(row.data);
-        const d0 = e.officialSign?.designs?.[0];
         return {
           reference, category: row.category, name: e.name ?? {}, deleted: Boolean(row.deleted),
-          countries: jurisdictionsOf(e).size, image: ctx.vienna.main(reference) ?? (d0 ? firstImage(ctx, d0.jurisdictions) : null),
+          countries: jurisdictionsOf(e).size, image: coverPicture(ctx, reference, e)?.url ?? null,
         };
       }),
     }));

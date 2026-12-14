@@ -4,7 +4,7 @@
 import { CATEGORY_NAMES } from './validation.js';
 import { mediaUrl } from './images.js';
 import { signNeighbours } from './db.js';
-import { designOrder } from './design-order.js';
+import { coverPicture, designOrder } from './design-order.js';
 import { Router, send } from './http.js';
 import { ApiError } from './security.js';
 
@@ -182,10 +182,6 @@ function nationalRows(ctx, entry, lang) {
     .sort((a, b) => collator.compare(a.name, b.name));
 }
 
-function mainImage(ctx, ref, rows) {
-  return ctx.vienna.main(ref) ?? rows.find((r) => r.image)?.image ?? null;
-}
-
 // --- page frame --------------------------------------------------------------------------------------
 
 function page(ctx, { lang, path, alternates, title, description, image, body, jsonLd = [], noindex = false }) {
@@ -272,17 +268,6 @@ function signList(lang, rows, { withCodes = false } = {}) {
     </ul>`;
 }
 
-/** Picture of a sign for a list: the official model, otherwise the first national picture. */
-function listImage(ctx, ref, codes) {
-  const official = ctx.vienna.main(ref);
-  if (official) return official;
-  for (const c of codes) {
-    const hit = ctx.images.lookup(c);
-    if (hit.length) return mediaUrl(hit[0]);
-  }
-  return null;
-}
-
 // --- pages -------------------------------------------------------------------------------------------
 
 function signPage(ctx, lang, ref) {
@@ -294,7 +279,7 @@ function signPage(ctx, lang, ref) {
   const rows = nationalRows(ctx, { ...entry, officialSign: { ...entry.officialSign, designs } }, lang);
   const name = nameOf(entry, lang) || shortRef(ref);
   const n = rows.length;
-  const image = mainImage(ctx, ref, rows);
+  const image = coverPicture(ctx, ref, entry)?.url ?? null;
   const kindLine = isVienna(ref) ? tr(lang, 'Vienna Convention sign {ref}', { ref: shortRef(ref) }) : tr(lang, 'Sign outside the Vienna Convention ({ref})', { ref: shortRef(ref) });
   const own = descriptionOf(entry, lang);
   const list = rows.slice(0, 6).map((r) => r.name).join(', ') + (n > 6 ? '…' : '');
@@ -361,10 +346,9 @@ function categoryPage(ctx, lang, c, pageNo) {
   if (pageNo > pages) return notFound(ctx, lang);
   const rows = ctx.db.prepare(`SELECT s.reference, s.data FROM signs s WHERE s.deleted=0 AND s.category IN (?, 'OTHER-' || ?)
     ORDER BY s.reference LIKE 'OTHER:%', CASE WHEN s.reference LIKE 'OTHER:%' THEN -s.country_count ELSE 0 END, s.sort_key LIMIT ? OFFSET ?`).all(c, c, PER_PAGE, (pageNo - 1) * PER_PAGE);
-  const codesOf = ctx.db.prepare('SELECT code FROM sign_codes WHERE reference=?');
   const items = rows.map((r) => {
     const entry = JSON.parse(r.data);
-    return { reference: r.reference, name: nameOf(entry, lang), image: listImage(ctx, r.reference, codesOf.all(r.reference).map((x) => x.code)) };
+    return { reference: r.reference, name: nameOf(entry, lang), image: coverPicture(ctx, r.reference, entry)?.url ?? null };
   });
   const vienna = items.filter((r) => isVienna(r.reference));
   const others = items.filter((r) => !isVienna(r.reference));
@@ -396,21 +380,16 @@ function countryPage(ctx, lang, jur) {
   if (!codes.length) return notFound(ctx, lang);
   const byRef = new Map();
   for (const r of codes) {
-    const item = byRef.get(r.reference) ?? { reference: r.reference, category: r.category, name: nameOf(JSON.parse(r.data), lang), codes: [] };
+    let item = byRef.get(r.reference);
+    if (!item) {
+      const entry = JSON.parse(r.data);
+      // the country's own picture, from the design shown first among the ones it uses
+      item = { reference: r.reference, category: r.category, name: nameOf(entry, lang), image: coverPicture(ctx, r.reference, entry, { country: jur })?.url ?? ctx.vienna.main(r.reference), codes: [] };
+    }
     if (!item.codes.includes(r.code)) item.codes.push(r.code);
     byRef.set(r.reference, item);
   }
   const items = [...byRef.values()];
-  for (const it of items) {
-    for (const c of it.codes) {
-      const hit = ctx.images.lookup(c);
-      if (hit.length) {
-        it.image = mediaUrl(hit[0]);
-        break;
-      }
-    }
-    it.image ??= ctx.vienna.main(it.reference) ?? null;
-  }
   const counts = {};
   for (const r of codes) counts[r.country_code] = (counts[r.country_code] ?? 0) + 1;
   const country = jurisdictionName(lang, jur, Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]);

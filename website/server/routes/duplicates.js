@@ -13,6 +13,7 @@ import { ApiError, rateLimit, requireUser } from '../security.js';
 import { DESIGN_LABELS } from '../changeset.js';
 import { renumberOthers } from '../renumber.js';
 import { firstImage } from './units.js';
+import { coverPicture, designOrder } from '../design-order.js';
 import { UNCLASSIFIED, gatherSigns, isConvention, jurisdictionsOf, lookScore, meanings, otherNumber } from './designs.js';
 
 const MIN_MEANING = 0.75; // overlap of the words of the two closest texts
@@ -93,8 +94,9 @@ function groups(ctx) {
   const taken = new Set();
   const card = (s, design) => ({
     reference: s.ref, category: s.category, name: s.e.name ?? {}, countries: s.jurs.size,
-    labels: pick(design), convention: s.vienna,
-    image: (s.vienna ? ctx.vienna.main(s.ref) : null) ?? firstImage(ctx, design.jurisdictions) ?? firstImage(ctx, s.designs[0].jurisdictions),
+    labels: pick(design ?? s.designs[designOrder(ctx, s.ref, s.e)[0]]), convention: s.vienna,
+    // the sign that receives shows its first design; a member shows the design that matched
+    image: (design ? (s.vienna ? ctx.vienna.main(s.ref) : null) ?? firstImage(ctx, design.jurisdictions) : null) ?? coverPicture(ctx, s.ref, s.e)?.url ?? null,
   });
   const out = [];
   for (const i of order) {
@@ -114,7 +116,7 @@ function groups(ctx) {
     }
     if (!members.length) continue;
     taken.add(i);
-    out.push({ into: card(anchor, anchor.designs[0]), members });
+    out.push({ into: card(anchor), members });
   }
   const best = (g) => Math.max(...g.members.map((m) => (m.sure ? 1000 : 0) + m.score + m.look / 10));
   return out.sort((a, b) => best(b) - best(a) || b.into.countries - a.into.countries);
