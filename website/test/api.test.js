@@ -795,6 +795,41 @@ describe('empty designs of signs outside the Convention', () => {
     }
     db.prepare("DELETE FROM signs WHERE reference='OTHER:B9100'").run();
   });
+
+  test('a move can create the design it goes to, only when it succeeds', async () => {
+    const c = new Client();
+    await signUp(c, 'creator@example.org', 'Creator', 'creator long password');
+    const e = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = e.officialSign.designs[0];
+    const jur = Object.values(d0.jurisdictions)[0];
+    e.reference = 'OTHER:B9200';
+    e.category = 'OTHER-B';
+    e.relatedSigns = [];
+    e.officialSign.designs = [{ ...structuredClone(d0), jurisdictions: { aland: { ...structuredClone(jur), countryCode: 'ax' }, borduria: { ...structuredClone(jur), countryCode: 'xa' }, syldavia: { ...structuredClone(jur), countryCode: 'xb' } } }];
+    storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    const read = async () => (await sign(c, 'OTHER:B9200')).data;
+    const move = (body) => c.req('POST', '/api/v1/signs/OTHER%3AB9200/units/move', body);
+    const same = { shape: d0.shape, background_color: d0.background_color, border_color: d0.border_color, symbol_color: d0.symbol_color, band: d0.band, band_color: d0.band_color, prohibition_bar: d0.prohibition_bar, bar_continuity: d0.bar_continuity };
+    let s = await read();
+    const body = (labels) => ({ version: s.version, from: 'd0', jurs: ['aland', 'borduria'], to: { loc: 'new', labels } });
+    assert.equal((await move(body({ shape: 'diamond' }))).status, 400);
+    assert.equal((await move(body(same))).status, 409);
+    assert.equal((await move(body({ shape: 'nonsense', background_color: 'yellow' }))).status, 422);
+    assert.equal((await read()).data.officialSign.designs.length, 1);
+    let r = await move(body({ shape: 'diamond', background_color: 'yellow' }));
+    assert.equal(r.status, 200);
+    assert.equal(r.data.loc, 'd1');
+    s = await read();
+    assert.deepEqual(s.data.officialSign.designs.map((d) => Object.keys(d.jurisdictions).sort()), [['syldavia'], ['aland', 'borduria']]);
+    assert.equal(s.data.officialSign.designs[1].shape, 'diamond');
+    // one country, the design it leaves is emptied and removed: the answer gives the new design's place
+    r = await c.req('POST', '/api/v1/signs/OTHER%3AB9200/units/d0/syldavia/move', { version: s.version, to: { loc: 'new', labels: { shape: 'circle', background_color: 'white' } } });
+    assert.equal(r.status, 200);
+    assert.equal(r.data.loc, 'd1');
+    assert.equal(r.data.target.exists, true);
+    assert.equal((await read()).data.officialSign.designs.length, 2);
+    db.prepare("DELETE FROM signs WHERE reference='OTHER:B9200'").run();
+  });
 });
 
 describe('reclassification changeset', () => {

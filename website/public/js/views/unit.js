@@ -6,6 +6,7 @@ import { lang, t } from '../i18n.js';
 import { bool, field, listEditor, mapEditor, strList, sub, text, uploadedMessage } from '../widgets.js';
 import { languageEditor, parameterEditor, showErrors } from './editor.js';
 import { displayName } from './list.js';
+import { lookForm, lookText } from './designs.js';
 import { icon } from '../icons.js';
 
 export const pretty = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -155,15 +156,35 @@ function locationCard(l, { current, taken, joins = false, onPick }) {
   h('span.loc-count', {}, current ? t('current place') : taken ? t('already used by this country') : joins ? t('joins this country’s sign') : t('{n} countries', { n: l.countries.length })));
 }
 
+/** A card that asks for a look, then calls onPick(labels): the move creates that design. */
+function newDesignCard(initial, onPick) {
+  const open = async () => {
+    const form = lookForm(await vocab(), initial);
+    const submit = () => {
+      const labels = form.labels();
+      if (!labels) return;
+      close();
+      onPick(labels);
+    };
+    const { close } = modal('dialog.wide', t('New design'),
+      h('p.muted', {}, t('It is created with what you move there. The look starts as the one they have now.')),
+      form.grid,
+      h('div.row.end.modal-foot', {}, h('button.btn.primary', { type: 'button', onclick: submit }, t('Move there'))));
+  };
+  return h('button.loc-card.new', { type: 'button', onclick: () => open().catch((err) => toast(err.message, 'error')) },
+    icon('plus'), h('span.loc-label', {}, t('New design')));
+}
+
 /** Move several countries' national signs at once, from design/related sign `loc` of `reference`. */
 export async function openMoveManyDialog(reference, loc, jurKeys, { onMoved } = {}) {
   const view = await get(unitPath(reference, loc, jurKeys[0]));
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
   const names = jurKeys.map(pretty).sort((a, b) => a.localeCompare(b));
-  const move = async (targetRef, targetLoc, label) => {
+  const look = view.locations.find((l) => l.loc === loc)?.props;
+  const move = async (targetRef, targetLoc, label, labels) => {
     if (!(await confirmDialog(t('Move {n} countries to {where}?', { n: jurKeys.length, where: label })))) return;
     try {
-      const r = await post(`${signPath(reference)}/units/move`, { version: view.version, from: loc, jurs: jurKeys, to: { reference: targetRef, loc: targetLoc }, comment: comment.value });
+      const r = await post(`${signPath(reference)}/units/move`, { version: view.version, from: loc, jurs: jurKeys, to: { reference: targetRef, loc: targetLoc, labels }, comment: comment.value });
       toast(r.merged ? t('{n} moved; {m} joined the national sign their country already had there.', { n: r.moved, m: r.merged }) : t('{n} moved.', { n: r.moved }));
       close();
       onMoved?.(r);
@@ -182,7 +203,11 @@ export async function openMoveManyDialog(reference, loc, jurKeys, { onMoved } = 
     h('span.loc-props', {}, Object.values(l.props).join(' · ')),
     h('span.loc-count', {}, current ? t('current place') : already ? t('{m} join their country’s sign', { m: already }) : t('{n} countries', { n: l.countries.length })));
   };
-  const grid = (ref, locs, isHere) => h('div.loc-grid', {}, locs.map((l) => card(ref, l, isHere)));
+  const added = (ref, isHere) => newDesignCard(look, (labels) => {
+    const label = t('new design ({look})', { look: lookText(labels) });
+    move(ref, 'new', isHere ? label : `${ref} — ${label}`, labels);
+  });
+  const grid = (ref, locs, isHere) => h('div.loc-grid', {}, locs.map((l) => card(ref, l, isHere)), added(ref, isHere));
   const other = h('div.other-sign');
   const search = h('input', { type: 'search', list: 'pmx-move-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
   const dl = h('datalist', { id: 'pmx-move-signs' });
@@ -216,10 +241,11 @@ export async function openMoveDialog(reference, loc, jurKey, { onMoved, variant 
   const view = await get(unitPath(reference, loc, jurKey));
   const code = variant ?? (mainCode(view.data) || pretty(jurKey));
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
-  const move = async (targetRef, targetLoc, label) => {
+  const look = view.locations.find((l) => l.loc === loc)?.props;
+  const move = async (targetRef, targetLoc, label, labels) => {
     if (!(await confirmDialog(t('Move {code} to {where}?', { code, where: label })))) return;
     try {
-      const r = await post(`${unitPath(reference, loc, jurKey)}/move`, { version: view.version, to: { reference: targetRef, loc: targetLoc }, code: variant ?? undefined, comment: comment.value });
+      const r = await post(`${unitPath(reference, loc, jurKey)}/move`, { version: view.version, to: { reference: targetRef, loc: targetLoc, labels }, code: variant ?? undefined, comment: comment.value });
       toast(t('Moved.'));
       close();
       onMoved?.(r);
@@ -231,7 +257,10 @@ export async function openMoveDialog(reference, loc, jurKey, { onMoved, variant 
     taken: !variant && !(isHere && l.loc === loc) && l.countries.includes(jurKey),
     joins: Boolean(variant) && !(isHere && l.loc === loc) && l.countries.includes(jurKey),
     onPick: () => move(ref, l.loc, isHere ? locLabel(l) : `${ref} — ${locLabel(l)}`),
-  })));
+  })), newDesignCard(look, (labels) => {
+    const label = t('new design ({look})', { look: lookText(labels) });
+    move(ref, 'new', isHere ? label : `${ref} — ${label}`, labels);
+  }));
   const other = h('div.other-sign');
   const search = h('input', { type: 'search', list: 'pmx-move-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off' });
   const dl = h('datalist', { id: 'pmx-move-signs' });

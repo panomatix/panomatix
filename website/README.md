@@ -226,7 +226,7 @@ Full list on the site at `#/api`. Main points:
 |---|---|
 | Read | `GET /api/v1/signs?q=&category=&country=&kind=&page=`, `GET /api/v1/signs/{reference}` |
 | Write | `POST /api/v1/signs`, `PUT /api/v1/signs/{reference}` with the `version` you edited (409 on concurrent edit) |
-| One national sign | `GET`/`PUT`/`DELETE /api/v1/signs/{reference}/units/{loc}/{country}` (`loc` = `d0`, `d1`… for a design, `r0`… for a related sign), `POST …/move` `{version, to: {reference?, loc}}` |
+| One national sign | `GET`/`PUT`/`DELETE /api/v1/signs/{reference}/units/{loc}/{country}` (`loc` = `d0`, `d1`… for a design, `r0`… for a related sign), `POST …/move` `{version, to: {reference?, loc}}` (`loc: "new"` with `labels` creates the design) |
 | Panels | `GET /api/v1/panels?country=fr&q=` (panels that country's signs can carry), `POST /api/v1/panels/check` (ok / warning / error per panel; errors refuse the save) |
 | History | `GET …/revisions`, `GET …/revisions/{v}`, `POST …/revert` (moderators) |
 | Check | `POST /api/v1/validate` — dry run, returns `[{path, message}]` |

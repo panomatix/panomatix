@@ -29,12 +29,10 @@ import { otherLetter, renumberOthers } from '../renumber.js';
 import { designNumbers, isOfficialDesign } from '../design-order.js';
 
 export { isOfficialDesign };
-import { cleanComment, container, firstImage, loadRow, panelErrors, pruneEmptyOtherDesigns, writable } from './units.js';
+import { cleanComment, container, firstImage, loadRow, panelErrors, pickLabels, pruneEmptyOtherDesigns, writable } from './units.js';
 
 /** "VIENNA:A-01.1" / category "OTHER-A" -> "A". */
 const letterOf = (entry) => entry.category?.split('-').at(-1) ?? '';
-
-const pick = (d) => Object.fromEntries(DESIGN_LABELS.map((k) => [k, k === 'band' ? (d[k] ?? 'none') : (d[k] ?? null)]));
 
 function store(ctx, row, entry, { userId, ts, comment, deleted = false }) {
   normalizeEntry(entry);
@@ -57,7 +55,7 @@ export function designSuggestions(ctx, entry) {
     (e.officialSign?.designs ?? []).forEach((d, i) => {
       const key = labelsKey(d);
       if (have.has(key)) return;
-      const s = found.get(key) ?? { labels: pick(d), signs: [], image: null };
+      const s = found.get(key) ?? { labels: pickLabels(d), signs: [], image: null };
       if (!s.signs.includes(row.reference)) s.signs.push(row.reference);
       // no official drawing: the picture of the first national sign classified under this design
       s.image ??= images.find((im) => im.designs.includes(i))?.url ?? firstImage(ctx, d.jurisdictions);
@@ -118,7 +116,7 @@ export function similarDesigns(ctx, reference, entry, index, { limit = 8 } = {})
       images ??= ctx.vienna.get(row.reference, e);
       number ??= designNumbers(ctx, row.reference, e);
       out.push({
-        reference: row.reference, name: e.name ?? {}, design: k, number: number(k), labels: pick(d), score: Math.round(score),
+        reference: row.reference, name: e.name ?? {}, design: k, number: number(k), labels: pickLabels(d), score: Math.round(score),
         countries: Object.keys(d.jurisdictions ?? {}).length,
         image: images.find((im) => im.designs.includes(k))?.url ?? firstImage(ctx, d.jurisdictions),
         reasons: { same_look: look === 1, look: Math.round(look * 100), shared_codes: shared.slice(0, 5), close_name: nameScore >= 0.5, same_sign: row.reference === reference },
@@ -216,7 +214,7 @@ export function nearDuplicates(ctx, reference, entry, { min = 0.75, limit = 20 }
       reference: row.reference, category: e.category, name: e.name ?? {}, countries: theirs.size, same_looks: sameLooks,
       look: Math.round(closest.look * 100),
       score: Math.round(best.score * 100), text: best.theirs, my_text: best.mine,
-      image: (isConvention(row.reference) ? ctx.vienna.main(row.reference) : null) ?? firstImage(ctx, d0.jurisdictions), labels: pick(d0),
+      image: (isConvention(row.reference) ? ctx.vienna.main(row.reference) : null) ?? firstImage(ctx, d0.jurisdictions), labels: pickLabels(d0),
       convention: isConvention(row.reference),
     });
   }
@@ -241,7 +239,7 @@ function moveEverything(src, dst, { closest = false } = {}) {
     }
     for (const [jur, data] of Object.entries(c.jurisdictions ?? {})) {
       if (index < 0) {
-        dst.officialSign.designs.push(newDesignFrom(pick(c), Array.isArray(c.versions) ? { ...Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'jurisdictions')), versions: [] } : null));
+        dst.officialSign.designs.push(newDesignFrom(pickLabels(c), Array.isArray(c.versions) ? { ...Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'jurisdictions')), versions: [] } : null));
         index = dst.officialSign.designs.length - 1;
       }
       const how = place(dst.officialSign.designs[index], jur, data);
@@ -351,7 +349,7 @@ export function registerDesignRoutes(router) {
       const before = JSON.stringify(d);
       const look = lookOf(d);
       if (body.labels && typeof body.labels === 'object') {
-        const labels = pick({ ...pick(d), ...body.labels });
+        const labels = pickLabels({ ...pickLabels(d), ...body.labels });
         if (!labels.shape || !labels.background_color) throw new ApiError(400, 'invalid_design', 'Give at least the shape and the background colour.');
         Object.assign(d, labels);
       }
@@ -582,7 +580,7 @@ export function registerDesignRoutes(router) {
       const row = loadRow(ctx, ctx.params.ref);
       writable(row, body.version);
       const entry = JSON.parse(row.data);
-      const design = newDesignFrom(pick(labels), null);
+      const design = newDesignFrom(pickLabels(labels), null);
       if ((entry.officialSign.designs ?? []).some((d) => labelsKey(d) === labelsKey(design))) {
         throw new ApiError(409, 'design_exists', 'This sign already has a design with this look.');
       }
@@ -629,7 +627,7 @@ export function registerDesignRoutes(router) {
         if (index === 'new') {
           if (!created.has(a.loc)) {
             const template = Object.fromEntries(Object.entries(a.c).filter(([k]) => k !== 'jurisdictions'));
-            dst.officialSign.designs.push(newDesignFrom(pick(a.c), Array.isArray(a.c.versions) ? { ...template, versions: [] } : null));
+            dst.officialSign.designs.push(newDesignFrom(pickLabels(a.c), Array.isArray(a.c.versions) ? { ...template, versions: [] } : null));
             created.set(a.loc, dst.officialSign.designs.length - 1);
           }
           index = created.get(a.loc);

@@ -7,16 +7,17 @@
 //   POST …/move {version, to: {reference?, loc}, code?, comment}  move it to another design / related sign,
 //           of the same sign or of another one; with `code`, only that variant moves (the others stay), and
 //           joins the national sign the country may already have there.
+// Both moves take `to.loc` "new" with `to.labels` (the look): a design is created there for what moves.
 // /api/v1/panels?country=fr&q=   panels a national sign of that country can carry;
 // POST /api/v1/panels/check {reference, country_code, additional}   ok / warning / error for each panel.
 import { addRevision, now, storeSign, transaction } from '../db.js';
-import { imagesForEntry, mediaUrl } from '../images.js';
+import { imagesForEntry, labelsKey, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { availablePanels, checkPanels } from '../panels.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { suggestions } from './countries.js';
-import { place } from '../changeset.js';
+import { DESIGN_LABELS, newDesignFrom, place } from '../changeset.js';
 import { designNumbers, designOrder } from '../design-order.js';
 
 /** OSM tag of a national code: "fr:A1a" -> "FR:A1a". */
@@ -53,6 +54,28 @@ function parseLoc(loc) {
 
 function checkJurKey(jur) {
   if (!/^[a-z0-9_]{2,60}$/.test(jur)) throw new ApiError(400, 'invalid_country', 'Invalid country key.');
+}
+
+/** The look labels of a design, as sent by a form. */
+export const pickLabels = (d) => Object.fromEntries(DESIGN_LABELS.map((k) => {
+  const v = typeof d[k] === 'string' && d[k] ? d[k] : null;
+  return [k, k === 'band' ? (v ?? 'none') : v];
+}));
+
+/** Refuse a move target that is neither a location nor a complete new design. */
+function checkTarget(to) {
+  if (to.loc !== 'new') parseLoc(to.loc);
+  else if (!to.labels?.shape || !to.labels?.background_color) throw new ApiError(400, 'invalid_design', 'Give at least the shape and the background colour.');
+}
+
+/** Where a move goes: {loc, ...container}. With `to.loc` "new", the design is added to `entry` first. */
+function destination(entry, to) {
+  if (to.loc !== 'new') return { loc: to.loc, ...container(entry, to.loc) };
+  const design = newDesignFrom(pickLabels(to.labels), null);
+  const designs = (entry.officialSign.designs ??= []);
+  if (designs.some((d) => labelsKey(d) === labelsKey(design))) throw new ApiError(409, 'design_exists', 'This sign already has a design with this look.');
+  const loc = `d${designs.push(design) - 1}`;
+  return { loc, ...container(entry, loc) };
 }
 
 /** The object holding `jurisdictions` at a location, with the JSON path of its jurisdictions. */
@@ -235,7 +258,7 @@ export function registerUnitRoutes(router) {
     jurs.forEach(checkJurKey);
     const to = body.to ?? {};
     const targetRef = typeof to.reference === 'string' && to.reference ? to.reference : ctx.params.ref;
-    parseLoc(to.loc);
+    checkTarget(to);
     if (targetRef === ctx.params.ref && to.loc === loc) throw new ApiError(400, 'same_location', 'The national signs are already there.');
     const ts = now();
     let result;
@@ -248,8 +271,8 @@ export function registerUnitRoutes(router) {
       const tRow = same ? row : loadRow(ctx, targetRef);
       if (!same) writable(tRow);
       const tEntry = same ? entry : JSON.parse(tRow.data);
-      const dest = container(tEntry, to.loc);
-      const no = designNumbers(ctx, row.reference, entry);
+      const no = designNumbers(ctx, row.reference, entry); // as before the move
+      const dest = destination(tEntry, to);
       const tNo = designNumbers(ctx, tRow.reference, tEntry);
       const moved = [];
       let merged = 0;
@@ -263,12 +286,12 @@ export function registerUnitRoutes(router) {
         moved.push(Object.values(data.languages ?? {})[0]?.code ?? jur);
       }
       const pruned = pruneEmptyOtherDesigns(entry);
-      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}` : `related sign ${dest.index + 1}`}`;
+      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}${to.loc === 'new' ? ' (new)' : ''}` : `related sign ${dest.index + 1}`}`;
       const note = pruned.length ? ` (empty design ${pruned.map((i) => no(i)).join(', ')} removed)` : '';
       const list = moved.length > 12 ? `${moved.slice(0, 12).join(', ')} and ${moved.length - 12} more` : moved.join(', ');
       save(ctx, row, entry, { userId: user.id, ts, comment: (cleanComment(body.comment) || `${list}: moved to ${where}`) + note });
       if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${list}: moved from ${row.reference}` });
-      result = { reference: targetRef, loc: same ? shiftLoc(to.loc, pruned) : to.loc, moved: moved.length, merged };
+      result = { reference: targetRef, loc: same ? shiftLoc(dest.loc, pruned) : dest.loc, moved: moved.length, merged };
     });
     send(ctx, 200, { ...result, version: loadRow(ctx, ctx.params.ref).version });
   });
@@ -281,7 +304,7 @@ export function registerUnitRoutes(router) {
     rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
     const to = body.to ?? {};
     const targetRef = typeof to.reference === 'string' && to.reference ? to.reference : ctx.params.ref;
-    parseLoc(to.loc);
+    checkTarget(to);
     if (targetRef === ctx.params.ref && to.loc === loc) throw new ApiError(400, 'same_location', 'The national sign is already there.');
     const ts = now();
     let result;
@@ -298,8 +321,8 @@ export function registerUnitRoutes(router) {
       const tRow = same ? row : loadRow(ctx, targetRef);
       if (!same) writable(tRow);
       const tEntry = same ? entry : JSON.parse(tRow.data);
-      const dest = container(tEntry, to.loc);
-      const no = designNumbers(ctx, row.reference, entry);
+      const no = designNumbers(ctx, row.reference, entry); // as before the move
+      const dest = destination(tEntry, to);
       const tNo = designNumbers(ctx, tRow.reference, tEntry);
       if (split) {
         // one variant: the others stay; it joins the country's national sign there, if any
@@ -316,12 +339,12 @@ export function registerUnitRoutes(router) {
       }
       // The design it leaves may now be empty (signs outside the Convention only).
       const pruned = pruneEmptyOtherDesigns(entry);
-      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}` : `related sign ${dest.index + 1}`}`;
+      const where = `${same ? '' : `${targetRef} `}${dest.kind === 'design' ? `design ${tNo(dest.index)}${to.loc === 'new' ? ' (new)' : ''}` : `related sign ${dest.index + 1}`}`;
       const note = pruned.length ? ` (empty design ${pruned.map((i) => no(i)).join(', ')} removed)` : '';
       const comment = (cleanComment(body.comment) || `${code}: ${split ? 'variant ' : ''}moved to ${where}`) + note;
       save(ctx, row, entry, { userId: user.id, ts, comment });
       if (!same) save(ctx, tRow, tEntry, { userId: user.id, ts, comment: cleanComment(body.comment) || `${code}: moved from ${row.reference}` });
-      result = { reference: targetRef, loc: same ? shiftLoc(to.loc, pruned) : to.loc };
+      result = { reference: targetRef, loc: same ? shiftLoc(dest.loc, pruned) : dest.loc };
     });
     const row = loadRow(ctx, ctx.params.ref);
     send(ctx, 200, { ...result, version: row.version, target: unitView(ctx, loadRow(ctx, result.reference), result.loc, jur) });

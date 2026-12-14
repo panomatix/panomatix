@@ -256,6 +256,26 @@ export async function openMergeDialog(sign, { imageOf }) {
 
 // --- Edit a design --------------------------------------------------------------------------------
 
+/** The look fields, filled with `initial`: {grid, labels()}; labels() is null (and says why) without a
+ *  shape and a background colour. */
+export function lookForm(voc, initial = {}) {
+  const selects = Object.fromEntries(LABELS.map((k) => {
+    const values = k === 'band' ? voc.band : k === 'prohibition_bar' ? voc.prohibition_bar : k === 'bar_continuity' ? voc.bar_continuity : k === 'shape' ? voc.shape : voc.color;
+    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : lookWord(v))));
+    sel.value = initial[k] ?? (k === 'band' ? 'none' : '');
+    return [k, sel];
+  }));
+  return {
+    grid: h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, t(LABEL_NAMES[k] ?? k)), selects[k]))),
+    labels: () => {
+      const labels = Object.fromEntries(LABELS.map((k) => [k, selects[k].value || null]));
+      if (labels.shape && labels.background_color) return labels;
+      toast(t('Give at least the shape and the background colour.'), 'error');
+      return null;
+    },
+  };
+}
+
 /** Change the look of design i, whether it is mirrored and its notes. */
 export function openEditDesignDialog(sign, i, voc) {
   const ref = sign.data.reference;

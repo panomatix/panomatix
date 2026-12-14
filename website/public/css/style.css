@@ -567,6 +567,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: max-content;
 .loc-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; text-align: center; }
 .loc-card:hover:not([disabled]) { border-color: var(--un-blue); }
 .loc-card[disabled] { opacity: .5; cursor: not-allowed; }
+.loc-card.new { justify-content: center; border-style: dashed; color: var(--un-blue); }
 .loc-card.current { border-color: var(--un-blue); opacity: .8; }
 .loc-card img { width: 64px; height: 64px; object-fit: contain; }
 .suggestions { margin-bottom: 10px; }
