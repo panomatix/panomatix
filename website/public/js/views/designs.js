@@ -46,7 +46,7 @@ export const isUnofficial = (sign, i) => {
   return !sign.data.officialSign.designs[i]?.versions?.length;
 };
 
-/** Indexes of the designs in the order they are shown (the server's: official first, then by countries). */
+/** Indexes of the designs in the order they are shown (the server's: official first, then by look). */
 export const orderOf = (sign) => sign.design_order ?? (sign.data.officialSign?.designs ?? []).map((_, i) => i);
 /** The number design i is shown with. */
 export const designNo = (sign, i) => orderOf(sign).indexOf(i) + 1 || i + 1;
