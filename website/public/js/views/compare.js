@@ -61,7 +61,7 @@ export async function viewCompare() {
     h('option', { value: '' }, t('All categories')),
     voc.categories.map((c) => h('option', { value: c.value, selected: c.value === state.category }, catLabel(c.value))));
   const kind = h('select', { 'aria-label': t('Kind') },
-    [['vienna', 'Vienna Convention'], ['other', 'National only'], ['all', 'All signs']].map(([v, l]) => h('option', { value: v, selected: v === state.kind }, t(l))));
+    [['vienna', 'Vienna Convention'], ['other', 'Outside the Convention'], ['all', 'All signs']].map(([v, l]) => h('option', { value: v, selected: v === state.kind }, t(l))));
   const search = h('input', { type: 'search', value: state.q, placeholder: t('Filter signs…'), 'aria-label': t('Search') });
   const filled = h('label.check', {}, h('input', { type: 'checkbox', checked: state.filled }), t('Hide signs no selected country uses'));
 

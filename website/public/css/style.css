@@ -734,7 +734,7 @@ button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }
 /* Sign page: the designs on the left, the countries still missing in a vertical column on the right */
 .sign-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 .sign-main { min-width: 0; }
-@media (min-width: 1000px) { .sign-body { grid-template-columns: minmax(0, 1fr) 270px; } }
+@media (min-width: 1000px) { .sign-body.with-aside { grid-template-columns: minmax(0, 1fr) 270px; } }
 .missing-countries { border-top: 4px solid var(--un-blue, #009edb); background: var(--bg); border-left: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 14px 0 0; }
 @media (min-width: 1000px) { .missing-countries { position: sticky; top: 76px; max-height: calc(100vh - 96px); display: flex; flex-direction: column; } }
 .missing-countries h2 { font-size: 1rem; margin: 0 14px 4px; }
@@ -851,3 +851,19 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .name-form .row { gap: 10px; align-items: center; }
 .name-form code.lang { width: 2.5rem; }
 .name-form input { flex: 1; }
+
+/* edit mode of a sign page */
+.edit-banner { display: flex; align-items: center; gap: 8px; border-left: 4px solid var(--un-blue, #009edb); }
+.edit-banner .grow { flex: 1; }
+
+/* drop-down menu ("Actions on this design ▾") */
+details.menu { position: relative; display: inline-block; }
+details.menu > summary { list-style: none; cursor: pointer; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu .caret { font-size: .7em; opacity: .7; }
+details.menu .menu-list { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 300px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0, 0, 0, .15); padding: 4px; display: flex; flex-direction: column; }
+details.menu .menu-list button { display: flex; gap: 10px; align-items: flex-start; text-align: left; background: none; border: 0; padding: 8px 10px; cursor: pointer; color: var(--text); font: inherit; }
+details.menu .menu-list button:hover, details.menu .menu-list button:focus-visible { background: var(--surface-2); }
+details.menu .menu-list button span { display: flex; flex-direction: column; }
+details.menu .menu-list button small { color: var(--muted); font-size: .78rem; }
+details.menu .menu-list button.danger, details.menu .menu-list button.danger small { color: var(--danger, #c0392b); }

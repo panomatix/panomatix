@@ -14,12 +14,24 @@ const LABELS = ['shape', 'background_color', 'border_color', 'symbol_color', 'ba
 const LOOK = ['shape', 'background_color', 'border_color'];
 
 /** "triangle · white · border red · symbol black". */
+/** Names of the look fields, for the forms. */
+const LABEL_NAMES = { shape: 'Shape', background_color: 'Background colour', border_color: 'Border colour', symbol_color: 'Symbol colour', band: 'Band', band_color: 'Band colour', prohibition_bar: 'Prohibition bar', bar_continuity: 'Bar continuity' };
+
+/** A value of the look vocabularies (square, dark blue, parallel_lines…) in the language of the page. */
+export const lookWord = (v) => {
+  if (v === null || v === undefined) return '';
+  const k = `look:${v}`;
+  const s = t(k);
+  return s === k ? String(v).replace(/_/g, ' ') : s;
+};
+
+/** "Square · background white · border red", in the language of the page. */
 export function lookText(l) {
-  const shape = l.shape ? String(l.shape).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : null;
-  return [shape, l.background_color && t('background {c}', { c: l.background_color }), l.border_color && t('border {c}', { c: l.border_color }), l.symbol_color && t('symbol {c}', { c: l.symbol_color }),
-    l.band && l.band !== 'none' ? `${l.band}${l.band_color ? ` (${l.band_color})` : ''}` : null,
-    l.prohibition_bar ? `${l.prohibition_bar}${l.bar_continuity ? ` (${l.bar_continuity})` : ''}` : null]
-    .filter(Boolean).map((x) => String(x).replace(/_/g, ' ')).join(' · ');
+  const shape = l.shape ? lookWord(l.shape).replace(/^./, (c) => c.toUpperCase()) : null;
+  return [shape, l.background_color && t('background {c}', { c: lookWord(l.background_color) }), l.border_color && t('border {c}', { c: lookWord(l.border_color) }), l.symbol_color && t('symbol {c}', { c: lookWord(l.symbol_color) }),
+    l.band && l.band !== 'none' ? `${lookWord(l.band)}${l.band_color ? ` (${lookWord(l.band_color)})` : ''}` : null,
+    l.prohibition_bar ? `${lookWord(l.prohibition_bar)}${l.bar_continuity ? ` (${lookWord(l.bar_continuity)})` : ''}` : null]
+    .filter(Boolean).join(' · ');
 }
 
 const sameLook = (a, b) => LOOK.every((k) => (a[k] ?? null) === (b[k] ?? null));
@@ -41,7 +53,7 @@ export async function openAddDesignDialog(sign, voc) {
   const { items } = await get(`${signPath(ref)}/design-suggestions`);
   const selects = Object.fromEntries(LABELS.map((k) => {
     const values = k === 'band' ? voc.band : k === 'prohibition_bar' ? voc.prohibition_bar : k === 'bar_continuity' ? voc.bar_continuity : k === 'shape' ? voc.shape : voc.color;
-    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : String(v).replace(/_/g, ' '))));
+    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : lookWord(v))));
     sel.value = k === 'band' ? 'none' : '';
     return [k, sel];
   }));
@@ -71,7 +83,7 @@ export async function openAddDesignDialog(sign, voc) {
     h('p.muted', {}, t('An unofficial design: a look some countries use that the Convention does not draw. Add the countries afterwards.')),
     items.length ? [h('h4', {}, t('Looks of the Convention signs of this category')), cards] : null,
     h('h4', {}, t('Look')),
-    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, k.replace(/_/g, ' ')), selects[k]))),
+    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, t(LABEL_NAMES[k] ?? k)), selects[k]))),
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Add the design'))));
 }
 
@@ -209,7 +221,7 @@ export function openEditDesignDialog(sign, i, voc) {
   const d = sign.data.officialSign.designs[i];
   const selects = Object.fromEntries(LABELS.map((k) => {
     const values = k === 'band' ? voc.band : k === 'prohibition_bar' ? voc.prohibition_bar : k === 'bar_continuity' ? voc.bar_continuity : k === 'shape' ? voc.shape : voc.color;
-    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : String(v).replace(/_/g, ' '))));
+    const sel = h('select', { name: k }, (values ?? []).map((v) => h('option', { value: v ?? '' }, v === null || v === undefined ? '—' : lookWord(v))));
     sel.value = d[k] ?? (k === 'band' ? 'none' : '');
     return [k, sel];
   }));
@@ -232,7 +244,7 @@ export function openEditDesignDialog(sign, i, voc) {
   const { close } = modal('dialog.wide', t('Edit design {n}', { n: i + 1 }),
     ref.startsWith('VIENNA') && !isUnofficial(sign, i) ? h('p.banner', {}, t('The Convention draws this design: its official model is found by its look. Change it only to correct a mistake.')) : null,
     h('h4', {}, t('Look')),
-    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, k.replace(/_/g, ' ')), selects[k]))),
+    h('div.design-form', {}, LABELS.map((k) => h('label', {}, h('span.small', {}, t(LABEL_NAMES[k] ?? k)), selects[k]))),
     h('label.row', {}, mirrored, ' ', t('mirrored')),
     h('label.stack', {}, h('span.small', {}, t('Notes')), notes),
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Save'))));

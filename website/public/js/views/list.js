@@ -6,7 +6,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { signWithPanels } from './unit.js';
 import { icon } from '../icons.js';
 
-const KIND_LABEL = { vienna: 'Vienna Convention', other: 'National only', all: 'All signs' }; // translated at render; Vienna is the default
+const KIND_LABEL = { vienna: 'Vienna Convention', other: 'Outside the Convention', all: 'All signs' }; // translated at render; Vienna is the default
 
 function readQuery() {
   const q = new URLSearchParams(location.hash.split('?')[1] ?? '');
@@ -101,7 +101,7 @@ export async function viewList() {
       countLine.textContent = tn(r.total, '{n} sign', '{n} signs');
       fill(results,
         r.items.length
-          ? h('ul.cards', {}, r.items.map((s) => card(s, catLabel)))
+          ? h('ul.cards', {}, r.items.map((s) => card(s, state.category ? null : catLabel)))
           : h('p.empty', {}, t('No sign matches these filters.')),
         pager(r.total, r.per_page),
       );
@@ -154,7 +154,7 @@ function card(s, catLabel) {
       h('div.card-body', {},
         h('strong.card-name', {}, displayName(s.name) || '—'),
         h('code.ref', {}, s.reference),
-        h('span.muted.small', {}, catLabel(s.category)),
+        catLabel ? h('span.muted.small', {}, catLabel(s.category)) : null,
         h('span.muted.small', {}, `${tn(s.countries, '{n} country', '{n} countries')} · ${tn(s.designs, '{n} design', '{n} designs')}`),
         s.codes?.length ? h('span.small', {}, s.codes.slice(0, 4).join(', ')) : null)));
 }

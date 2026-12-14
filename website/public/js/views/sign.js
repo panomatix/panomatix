@@ -61,6 +61,26 @@ const firstImage = (jurs, imgs) => {
   return null;
 };
 
+// --- reading or editing -------------------------------------------------------------------------
+// A sign page opens for reading: its pictures and countries. Signed-in users switch on "Edit" to get
+// the editing tools (kept for their next pages).
+
+const EDIT_KEY = 'pmx_edit';
+const editMode = () => { try { return localStorage.getItem(EDIT_KEY) === '1'; } catch { return false; } };
+const setEditMode = (on) => { try { localStorage.setItem(EDIT_KEY, on ? '1' : '0'); } catch { /* not remembered */ } };
+
+/** A small drop-down menu: "Actions ▾" and its buttons (null ones are left out). */
+function menu(label, items) {
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  const box = h('details.menu', {}, h('summary.btn.small', {}, label, ' ', h('span.caret', { 'aria-hidden': 'true' }, '▾')), h('div.menu-list', { role: 'menu' }, list));
+  box.addEventListener('click', (e) => { if (e.target.closest('.menu-list button')) box.open = false; });
+  return box;
+}
+document.addEventListener('click', (e) => {
+  for (const d of document.querySelectorAll('details.menu[open]')) if (!d.contains(e.target)) d.open = false;
+});
+
 // --- name of the sign ----------------------------------------------------------------------------
 
 /** Rename a sign: its name in each language (the languages of the site, plus those it already has). */
@@ -222,7 +242,7 @@ function unitTile(ctx, loc, where, jurKey, jur, { hide = [] } = {}) {
   return h('article.tile', { dataset: { jur: jurKey, search: `${jurKey} ${jur.countryCode} ${codesOf(jur).join(' ')} ${Object.values(jur.languages ?? {}).map((l) => l.text ?? '').join(' ')}`.toLowerCase() } },
     editable ? h('span.tile-check', { 'aria-hidden': 'true' }, icon('check')) : null,
     // the whole card opens the national sign (details and every action)
-    h('button.tile-main', { type: 'button', title: t('Details and actions'), onclick: info },
+    h('button.tile-main', { type: 'button', title: editable ? t('Details and actions') : t('Details'), onclick: info },
       h('span.tile-img', {}, img ? [signWithPanels(h('img', { src: img, alt: code, loading: 'lazy' }), panelPicsOf(jur.additional, ctx.panelImages)), downloadLink(img)] : h('span.noimg', {}, t('no image'))),
       h('span.tile-id', {},
         h('span.tile-country', {}, flag(jur.countryCode, { title: jur.countryCode.toUpperCase() }), ' ', pretty(jurKey)),
@@ -390,8 +410,10 @@ function officialStrip(ctx, heroImg) {
 function wikidataOf(ctx, where = null, i = 0) {
   const target = (data) => (where === 'd' ? data.officialSign.designs[i] : where === 'r' ? data.relatedSigns[i] : data);
   const what = where === 'd' ? `design ${i + 1}` : where === 'r' ? `related sign ${i + 1}` : 'sign'; // history comments stay in English
+  const value = target(ctx.sign.data).wikidata;
+  if (!ctx.editable && (!value || value === EMPTY_WIKIDATA)) return null;
   return wikidataField({
-    value: target(ctx.sign.data).wikidata,
+    value,
     editable: ctx.editable,
     onSave: async (id) => {
       const data = structuredClone(ctx.sign.data);
@@ -426,28 +448,22 @@ function designPanel(ctx, d, i) {
       h('div', {},
         h('h3', {}, t('Design {n}', { n: i + 1 }), isUnofficial(ctx.sign, i) ? h('span.badge.warn', { title: t('No official model of the Convention shows this design: some countries use it.') }, t('unofficial')) : null),
         h('p.design-look', {}, lookText(d) || '—'),
-        h('p.small.muted', {},
-          t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—',
-          d.mirrored ? ` · ${t('mirrored')}` : ''),
+        d.mirrored ? h('p.small.muted', {}, t('mirrored')) : null,
+        ctx.editable ? h('p.small.muted', {},
+          t('Versions'), ': ', d.versions.join(', ') || '—', ' · ', t('Legacy references'), ': ', d.legacyReferences.join(', ') || '—') : null,
         h('div.design-actions', {},
           wikidataOf(ctx, 'd', i),
           // designs drawn by the Convention: moderators only
-          mayChange ? h('button.btn.small', {
-            type: 'button', title: t('Change the look of this design'),
-            onclick: () => openEditDesignDialog(ctx.sign, i, ctx.voc),
-          }, icon('edit'), t('Edit the design')) : null,
-          mayChange ? h('button.btn.small', {
-            type: 'button', title: t('Move its countries into another design, of this sign or of another one, then remove it'),
-            onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }),
-          }, icon('merge'), t('Merge with another design')) : null,
-          mayChange ? h('button.btn.small', {
-            type: 'button', title: t('Move this design and its national signs to another sign or category'),
-            onclick: () => openMoveDesignDialog(ctx.sign, i, ctx.voc, { imageOf: firstImage }),
-          }, icon('move'), t('Move to another sign')) : null,
-          mayChange ? h('button.btn.small.danger', {
-            type: 'button', title: t('Delete this design; its national signs can move elsewhere'),
-            onclick: () => openDeleteDesignDialog(ctx.sign, i),
-          }, icon('trash'), t('Delete the design')) : null),
+          mayChange ? menu(t('Actions on this design'), [
+            h('button', { type: 'button', role: 'menuitem', onclick: () => openEditDesignDialog(ctx.sign, i, ctx.voc) },
+              icon('edit'), h('span', {}, h('strong', {}, t('Edit the design')), h('small', {}, t('Change its shape or colours')))),
+            h('button', { type: 'button', role: 'menuitem', onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }) },
+              icon('merge'), h('span', {}, h('strong', {}, t('Merge with another design')), h('small', {}, t('Its countries join that design, then it is removed')))),
+            h('button', { type: 'button', role: 'menuitem', onclick: () => openMoveDesignDialog(ctx.sign, i, ctx.voc, { imageOf: firstImage }) },
+              icon('move'), h('span', {}, h('strong', {}, t('Move to another sign')), h('small', {}, t('With all its countries')))),
+            h('button.danger', { type: 'button', role: 'menuitem', onclick: () => openDeleteDesignDialog(ctx.sign, i) },
+              icon('trash'), h('span', {}, h('strong', {}, t('Delete the design')), h('small', {}, t('Its countries can move elsewhere first')))),
+          ]) : null),
         d.notes?.length ? h('ul.notes', {}, d.notes.map((n) => h('li', {}, n))) : null)),
     tilesGrid(ctx, `d${i}`, t('Design {n}', { n: i + 1 }), d.jurisdictions, d),
   ];
@@ -542,7 +558,10 @@ export async function viewSign(ref) {
   const [s, voc, allCountries] = await Promise.all([get(signPath(ref)), vocab(), countries()]);
   const d = s.data;
   const wanted = new URLSearchParams(currentPath().split('?')[1] ?? '').get('tab');
-  const ctx = { ref, sign: s, voc, images: s.images, panelImages: s.panel_images ?? {}, official: s.vienna_images ?? [], editable: Boolean(session.user) && !s.deleted, wanted, selectors: [] };
+  const canEdit = Boolean(session.user) && !s.deleted;
+  const editing = canEdit && editMode();
+  const ctx = { ref, sign: s, voc, images: s.images, panelImages: s.panel_images ?? {}, official: s.vienna_images ?? [], editable: editing, wanted, selectors: [] };
+  const toggleEdit = () => { setEditMode(!editing); navigate(`#${currentPath()}`); };
   const selectTab = (key, scroll) => ctx.selectors.find((x) => x.keys.has(key))?.select(key, scroll);
   const designs = d.officialSign.designs;
   const hero = ctx.official[0]?.url ?? firstImage(designs[0]?.jurisdictions, s.images) ?? Object.values(s.images)[0]?.[0];
@@ -564,7 +583,10 @@ export async function viewSign(ref) {
     readOnlyBanner(),
     // Signs outside the Convention were grouped automatically: say which page wins when two describe the same sign.
     ref.startsWith('OTHER:') ? h('p.banner.other-note', { role: 'note' }, icon('info'), ' ',
-      t('Sign outside the Vienna Convention. When several OTHER pages describe the same sign, the one with the lowest number is the reference for its classification: group the others into it.')) : null,
+      editing ? t('Sign outside the Vienna Convention. When several OTHER pages describe the same sign, the one with the lowest number is the reference for its classification: group the others into it.')
+        : t('Sign outside the Vienna Convention: used by some countries only.')) : null,
+    editing ? h('div.banner.edit-banner', { role: 'status' }, icon('edit'), ' ', h('span', {}, t('Edit mode: the tools to change this sign are shown.')), h('span.grow'),
+      h('button.btn.small', { type: 'button', onclick: toggleEdit }, icon('check'), t('Done'))) : null,
     h('nav.crumbs', { 'aria-label': t('Breadcrumb') },
       h('a', { href: '#/' }, t('Signs')), ' / ',
       h('a', { href: `#/signs?${new URLSearchParams({ ...(ref.startsWith('OTHER:') ? { kind: 'other' } : {}), category: d.category })}` }, `${d.category.split('-').at(-1)} — ${t(voc.categoryNames[d.category.split('-').at(-1)] ?? d.category)}`), ' / ',
@@ -582,12 +604,13 @@ export async function viewSign(ref) {
         wikidataOf(ctx),
         officialStrip(ctx, heroImg),
         h('div.row', {},
-          h('button.btn.primary', { type: 'button', onclick: () => openSignInfo(s, voc, { selectTab }) }, icon('info'), t('More information')),
+          canEdit && !editing ? h('button.btn.primary', { type: 'button', title: t('Show the tools to change this sign'), onclick: toggleEdit }, icon('edit'), t('Edit')) : null,
+          h(canEdit ? 'button.btn' : 'button.btn.primary', { type: 'button', onclick: () => openSignInfo(s, voc, { selectTab }) }, icon('info'), t('More information')),
           ref.startsWith('OTHER:') && ctx.editable && can('moderator') ? h('button.btn', {
             type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
             onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
           }, icon('move'), t('Merge into another sign')) : null))),
-    h('div.sign-body', {}, h('div.sign-main', {},
+    h(editing ? 'div.sign-body.with-aside' : 'div.sign-body', {}, h('div.sign-main', {},
     h('section.sign-section', {},
       h('div.row.between', {},
         h('h2', {}, t('Designs ({n})', { n: designs.length })),
@@ -599,9 +622,10 @@ export async function viewSign(ref) {
           onclick: () => openAddDesignDialog(s, voc).catch((err) => toast(err.message, 'error')),
         }, icon('plus'), t('Add a design'))) : null),
       designsOrTypes(ctx, designs, tabs(ctx, designItems, { label: t('Designs'), empty: t('No design.') }))),
-    h('section.sign-section', {},
+    // related signs: shown when there are some (reading), always while editing
+    relatedItems.length || editing ? h('section.sign-section', {},
       h('h2', {}, t('Related signs ({n})', { n: relatedItems.length })),
       h('p.small.muted', {}, t('National signs attached to this sign without being one of its designs (another symbol, a local variant…).')),
-      tabs(ctx, relatedItems, { label: t('Related signs'), empty: t('No related sign.') }))),
-    missingAside(ctx, d, allCountries)));
+      tabs(ctx, relatedItems, { label: t('Related signs'), empty: t('No related sign.') })) : null),
+    editing ? missingAside(ctx, d, allCountries) : null));
 }

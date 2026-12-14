@@ -2,7 +2,7 @@
 // Three actions, each in a dialog: Info (read), Move (to another design / related sign / sign), Edit (incl. panels).
 import { ApiError, api, get, post, put, del, signPath, vocab } from '../api.js';
 import { add as addTo, block, confirmDialog, debounce, downloadable, fill, flag, h, signHref, toast } from '../dom.js';
-import { t } from '../i18n.js';
+import { lang, t } from '../i18n.js';
 import { bool, field, listEditor, mapEditor, strList, sub, text, uploadedMessage } from '../widgets.js';
 import { languageEditor, parameterEditor, showErrors } from './editor.js';
 import { displayName } from './list.js';
@@ -90,26 +90,34 @@ export function panelStack(additional, signImg, checks = []) {
 export function unitDetails(jur, images) {
   const codes = codesOf(jur);
   const urls = [...new Set(codes.flatMap((c) => images[c] ?? []))];
+  const langs = Object.entries(jur.languages ?? {});
+  const texts = langs.filter(([, l]) => l.text);
+  // the meaning in the language of the page when there is one, else the others (English last)
+  const meanings = Object.entries(jur.description ?? {}).filter(([, v]) => v);
+  const mine = meanings.filter(([k]) => k === lang);
+  const shown = (mine.length ? mine : meanings.sort(([a], [b]) => (a === 'en') - (b === 'en')));
+  const params = Object.entries(jur.parameters ?? {}).filter(([, p]) => p.values?.length);
+  const line = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
   return h('div.unit-details', {},
     h('div.unit-pics', {}, urls.length ? urls.slice(0, 8).map((u) => downloadable(h('img', { src: u, alt: '', loading: 'lazy' }), u)) : h('span.muted.small', {}, t('no image'))),
     h('dl.kv-list', {},
-      h('dt', {}, t('Country code')), h('dd', {}, flag(jur.countryCode), ' ', h('code', {}, jur.countryCode)),
-      h('dt', {}, t('All codes')), h('dd', {}, codes.map((c) => h('code.chip', {}, c))),
-      jur.leftHandTrafficVariant ? [h('dt', {}, t('Left-hand traffic')), h('dd', {}, t('yes'))] : null,
-      h('dt', {}, t('OpenStreetMap')), h('dd', {}, jur.osm?.traffic_sign?.length ? jur.osm.traffic_sign.map((v) => h('code.chip', {}, `traffic_sign=${v}`)) : '—'),
-      // official meaning: original language(s) first, English last
-      Object.values(jur.description ?? {}).some(Boolean) ? [h('dt', {}, t('Official meaning')), h('dd', {}, h('ul.plain', {},
-        Object.entries(jur.description).filter(([, v]) => v).sort(([a], [b]) => (a === 'en') - (b === 'en'))
-          .map(([lk, v]) => h('li', {}, h('span.chip', {}, lk), ' ', v))))] : null),
-    h('table.compact', {},
-      h('thead', {}, h('tr', {}, h('th', {}, t('Lang')), h('th', {}, t('Code')), h('th', {}, t('Text')), h('th', {}, t('Description')))),
-      h('tbody', {}, Object.entries(jur.languages ?? {}).map(([lk, l]) => h('tr', {},
-        h('td', {}, lk), h('td', {}, h('code', {}, l.code)), h('td', {}, l.text ?? '—'), h('td', {}, l.description ?? '—'))))),
-    jur.parameters && Object.keys(jur.parameters).length ? [h('h5', {}, t('Parameters')), h('ul.plain', {}, Object.entries(jur.parameters).map(([pk, p]) =>
-      h('li', {}, h('strong', {}, pk), ` (${p.type}${p.unit ? `, ${p.unit}` : ''}): `, p.values.join(', '), p.description ? h('span.muted', {}, ` — ${p.description}`) : null)))] : null,
-    h('h5', {}, t('Additional panels')), panelStack(jur.additional, urls[0]),
-    jur.sources?.length ? h('details.sources', {}, h('summary', {}, t('Sources ({n})', { n: jur.sources.length })),
-      h('ul.plain.small', {}, jur.sources.map((s) => h('li', {}, s.file, s.url ? [' — ', h('a', { href: s.url, rel: 'noopener noreferrer', target: '_blank' }, t('link'))] : null)))) : null);
+      line(codes.length > 1 ? t('Codes') : t('Code'), codes.map((c) => h('code.chip', {}, c))),
+      shown.length ? line(t('Meaning'), h('ul.plain', {}, shown.map(([lk, v]) => h('li', {}, lk !== lang ? [h('span.chip', {}, lk), ' '] : null, v)))) : null,
+      texts.length ? line(t('Text on the sign'), h('ul.plain', {}, texts.map(([lk, l]) => h('li', {}, texts.length > 1 ? [h('span.chip', {}, lk), ' '] : null, l.text)))) : null,
+      params.length ? line(t('Values'), h('ul.plain', {}, params.map(([pk, p]) => h('li', {}, h('span.muted', { title: p.description ?? '' }, `${p.description && p.description.length <= 40 ? p.description : pk.replace(/_/g, ' ')} : `), p.values.join(', '), p.unit ? ` ${p.unit}` : '')))) : null,
+      jur.leftHandTrafficVariant ? line(t('Left-hand traffic'), t('yes')) : null),
+    panelCount(jur.additional) ? [h('h5', {}, t('Additional panels')), panelStack(jur.additional, urls[0])] : null,
+    // what contributors and scripts need, folded away
+    h('details.sources', {}, h('summary', {}, t('Technical details')),
+      h('dl.kv-list', {},
+        line(t('Country code'), [flag(jur.countryCode), ' ', h('code', {}, jur.countryCode)]),
+        line(t('OpenStreetMap'), jur.osm?.traffic_sign?.length ? jur.osm.traffic_sign.map((v) => h('code.chip', {}, `traffic_sign=${v}`)) : '—')),
+      langs.length ? h('table.compact', {},
+        h('thead', {}, h('tr', {}, h('th', {}, t('Lang')), h('th', {}, t('Code')), h('th', {}, t('Text')), h('th', {}, t('Description')))),
+        h('tbody', {}, langs.map(([lk, l]) => h('tr', {},
+          h('td', {}, lk), h('td', {}, h('code', {}, l.code)), h('td', {}, l.text ?? '—'), h('td', {}, l.description ?? '—'))))) : null,
+      jur.sources?.length ? [h('h5', {}, t('Sources ({n})', { n: jur.sources.length })),
+        h('ul.plain.small', {}, jur.sources.map((s) => h('li', {}, s.file, s.url ? [' — ', h('a', { href: s.url, rel: 'noopener noreferrer', target: '_blank' }, t('link'))] : null)))] : null));
 }
 
 export function openUnitInfo({ reference, jurKey, jur, images, where, actions }) {
