@@ -36,6 +36,11 @@ const ENDPOINTS = [
     ['GET', '/api/v1/export', 'Whole database in the full_database.json format.'],
   ]],
   ['Designs and kinds', [
+    ['GET', '/api/v1/signs/{reference}/designs/{index}/similar', 'The designs, of the signs of the same category (Convention and outside), closest to this one: {items: [{reference, design, labels, score, reasons: {same_look, look, shared_codes, close_name, same_sign}}]}.'],
+    ['GET', '/api/v1/signs/{reference}/near-duplicates', 'OTHER signs most likely the same as this one: same category (any for an unclassified SD sign, and SD signs for a classified one), no country in common, the same meaning (English name or description), the same look (a close one with an SD sign).'],
+    ['POST', '/api/v1/signs/{reference}/gather', '{version, signs: [references], comment?} — moderators. Gathers near-identical OTHER signs into the classified one with the lowest number; the others are deleted (restorable).'],
+    ['GET', '/api/v1/duplicates', 'Moderators. Every group of near-identical OTHER signs in the database, around the sign the others would join; each member says why and whether it is sure.'],
+    ['POST', '/api/v1/duplicates/gather', '{groups: [{signs: [references]}], comment?} — moderators. Gathers several groups in one go; the OTHER signs are renumbered once at the end.'],
     ['GET', '/api/v1/signs/{reference}/design-suggestions', 'Looks used by the Convention signs of the same category, with an official picture, most used first.'],
     ['POST', '/api/v1/signs/{reference}/designs', '{version, labels: {shape, background_color, …}, comment?} — add an unofficial design.'],
     ['PATCH', '/api/v1/signs/{reference}/designs/{index}', '{version, labels?, mirrored?, notes?, comment?} — change a design. 409 design_exists if another design already has that look.'],

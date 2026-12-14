@@ -936,6 +936,18 @@ describe('designs and merging of OTHER signs', () => {
     assert.ok(yellow?.image?.includes('yellow'));
     assert.ok(!sugg.some((s) => s.labels.shape === d0.shape && s.labels.background_color === d0.background_color));
 
+    // the closest designs of other signs: the Convention design it copies comes first, with why
+    const close = (await c.req('GET', '/api/v1/signs/OTHER%3AB9400/designs/0/similar')).data.items;
+    assert.ok(close.length > 0 && close.length <= 8);
+    const twin = close.find((x) => x.reference === 'VIENNA:B-01.1' && x.design === 0);
+    assert.ok(twin, 'the Convention design with the same look is proposed');
+    assert.equal(twin.reasons.same_look, true);
+    assert.equal(twin.reasons.close_name, true);
+    assert.equal(close[0].reference, 'VIENNA:B-01.1');
+    assert.ok(close.every((x, k) => k === 0 || close[k - 1].score >= x.score), 'sorted by score');
+    assert.ok(!close.some((x) => x.reference === 'OTHER:B9400' && x.design === 0), 'not itself');
+    assert.equal((await c.req('GET', '/api/v1/signs/OTHER%3AB9400/designs/9/similar')).status, 404);
+
     // an unofficial design: versions [], refused twice
     let s = (await sign(c, 'OTHER:B9400')).data;
     let r = await c.req('POST', '/api/v1/signs/OTHER%3AB9400/designs', { version: s.version, labels: yellow.labels });
@@ -1121,6 +1133,81 @@ describe('editing and merging designs', () => {
     assert.equal((await c.req('PATCH', '/api/v1/signs/VIENNA%3AB-01.1/designs/1', { version: v.version, labels: { background_color: 'blue' } })).status, 403);
     assert.equal((await c.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/designs/1/merge', { version: v.version, into: 0 })).status, 403);
     db.prepare('DELETE FROM signs WHERE reference=?').run('OTHER:Q2');
+  });
+});
+
+describe('near-identical OTHER signs', () => {
+  test('found by look, countries and meaning; gathered into the classified one with the lowest number', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, jur, description, name, category = 'OTHER-H', look = {}) => {
+      const e = { ...structuredClone(tpl), reference, category, name: { en: name }, relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), ...look, versions: [], jurisdictions: { [jur]: { ...structuredClone(d0.jurisdictions[jur]), description: { en: description } } } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:H9701', 'austria', 'Hairpin curve to the right', 'Austria sign X1');
+    make('OTHER:H9702', 'belgium', 'Curve: hairpin, right.', 'Belgium sign X2');
+    make('OTHER:H9703', 'norway', 'Hairpin curve to the left', 'Norway sign X3'); // another meaning
+    make('OTHER:H9704', 'austria', 'Hairpin curve to the right', 'Austria sign X4'); // same country as H9701
+    make('OTHER:SD9705', 'bulgaria', 'Hairpin curve (right)', 'Bulgaria sign X5', 'OTHER-SD'); // unclassified
+    make('OTHER:C9706', 'norway', 'Hairpin curve right', 'Norway sign X6', 'OTHER-C'); // another category
+    const yellow = { background_color: 'yellow' };
+    make('OTHER:SD9707', 'denmark', 'alt=Hairpin curve right}}', 'Denmark sign X7', 'OTHER-SD', yellow); // unclassified, close look, wiki leftovers
+    make('OTHER:H9710', 'germany', 'Hairpin curve right', 'Germany sign X10', 'OTHER-H', yellow); // classified, another look
+    make('OTHER:H9709', 'finland', 'Regulatory road sign in Québec.', 'Finland sign X9'); // says only where it is used
+    make('OTHER:SD9708', 'estonia', 'Regulatory road sign in Québec.', 'Estonia sign X8', 'OTHER-SD');
+    const c = new Client();
+    const refs = async (r) => (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r)}/near-duplicates`)).data.items.map((x) => x.reference).sort();
+    // a classified sign: its category, and the unclassified signs
+    // (the same look for two classified signs; a close one is enough with an unclassified sign)
+    assert.deepEqual(await refs('OTHER:H9702'), ['OTHER:H9701', 'OTHER:H9704', 'OTHER:SD9705', 'OTHER:SD9707']);
+    // an unclassified sign: every category
+    assert.deepEqual(await refs('OTHER:SD9705'), ['OTHER:C9706', 'OTHER:H9701', 'OTHER:H9702', 'OTHER:H9704', 'OTHER:H9710', 'OTHER:SD9707']);
+    assert.deepEqual(await refs('OTHER:SD9708'), [], 'a text saying only where a sign is used means nothing');
+    const close = (await c.req('GET', '/api/v1/signs/OTHER%3AH9702/near-duplicates')).data.items.find((x) => x.reference === 'OTHER:SD9707');
+    assert.ok(close.look < 100 && close.look >= 60);
+    assert.equal(close.score, 100);
+    const first = (await c.req('GET', '/api/v1/signs/OTHER%3AH9702/near-duplicates')).data.items[0];
+    assert.equal(first.score, 100);
+    assert.equal((await c.req('GET', '/api/v1/signs/VIENNA%3AB-01.1/near-duplicates')).data.items.length, 0);
+
+    // gathering is for moderators, within one category besides unclassified signs
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3ASD9705/gather', { version: 1, signs: ['OTHER:H9701'] })).status, 401);
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    assert.equal((await m.req('POST', '/api/v1/signs/OTHER%3AH9702/gather', { version: 1, signs: ['VIENNA:B-01.1'] })).status, 400);
+    assert.equal((await m.req('POST', '/api/v1/signs/OTHER%3AH9702/gather', { version: 1, signs: [] })).status, 400);
+    assert.equal((await m.req('POST', '/api/v1/signs/OTHER%3ASD9705/gather', { version: 1, signs: ['OTHER:H9701', 'OTHER:C9706'] })).data.error.code, 'other_category');
+    // from the unclassified sign: everything joins the classified sign with the lowest number
+    const r = await m.req('POST', '/api/v1/signs/OTHER%3ASD9705/gather', { version: 1, signs: ['OTHER:H9702', 'OTHER:H9701'] });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.data.gathered.sort(), ['OTHER:H9702', 'OTHER:SD9705']);
+    assert.equal(r.data.deleted, true);
+    const kept = (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}`)).data;
+    assert.equal(kept.data.category, 'OTHER-H');
+    assert.deepEqual(Object.keys(kept.data.officialSign.designs[0].jurisdictions).sort(), ['austria', 'belgium', 'bulgaria']);
+    assert.equal(kept.data.officialSign.designs[0].jurisdictions.belgium.description.en, 'Curve: hairpin, right.');
+    assert.equal(kept.data.officialSign.designs.length, 1, 'same look: same design');
+    // over the whole database, for moderators (the gathering above renumbered the signs: found by name)
+    assert.equal((await c.req('GET', '/api/v1/duplicates')).status, 401);
+    const named = (list, name) => list.flatMap((x) => [x.into, ...x.members]).find((y) => y.name.en === name);
+    const all = (await m.req('GET', '/api/v1/duplicates')).data.groups;
+    const sd = named(all, 'Denmark sign X7');
+    assert.ok(sd, 'the unclassified sign is proposed');
+    const g = all.find((x) => x.members.includes(sd));
+    assert.ok(g && g.into.category !== 'OTHER-SD', 'it joins a classified sign');
+    assert.equal(sd.sure, false, 'a close look is not sure');
+    const together = [g.into, ...g.members].map((x) => x.reference);
+    assert.equal(new Set(together).size, together.length);
+    assert.equal((await m.req('POST', '/api/v1/duplicates/gather', { groups: [{ signs: [g.into.reference, sd.reference] }, { signs: [sd.reference, 'OTHER:C9706'] }] })).status, 400, 'a sign in two groups');
+    const done = await m.req('POST', '/api/v1/duplicates/gather', { groups: [{ signs: [g.into.reference, sd.reference] }] });
+    assert.equal(done.status, 200);
+    assert.equal(done.data.signs, 1);
+    // the list is computed again once the signs changed
+    const after = (await m.req('GET', '/api/v1/duplicates')).data.groups;
+    assert.equal(named(after, 'Denmark sign X7'), undefined);
+    db.prepare("DELETE FROM signs WHERE reference LIKE 'OTHER:%' AND (data LIKE '%airpin%' OR data LIKE '%Québec.%' AND data LIKE '%sign X%')").run();
   });
 });
 

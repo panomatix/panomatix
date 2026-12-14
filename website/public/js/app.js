@@ -6,6 +6,7 @@ import { viewAccount, viewForgotPassword, viewLogin, viewRegister, viewSetPasswo
 import { viewApiDocs } from './views/apidocs.js';
 import { viewChanges, viewHistory } from './views/history.js';
 import { viewCompare } from './views/compare.js';
+import { viewDuplicates } from './views/duplicates.js';
 import { viewEditor } from './views/editor.js';
 import { viewList } from './views/list.js';
 import { viewSign } from './views/sign.js';
@@ -33,6 +34,7 @@ const routes = [
   [/^\/set-password$/, () => viewSetPassword(), ''],
   [/^\/account$/, () => viewAccount(), ''],
   [/^\/admin\/users$/, () => viewUsers(), ''],
+  [/^\/admin\/duplicates$/, () => viewDuplicates(), ''],
   [/^\/api$/, () => viewApiDocs(), 'api'],
 ];
 
@@ -135,6 +137,7 @@ function drawAccount() {
   }
   util.replaceChildren(...[
     themeButton(),
+    can('moderator') ? h('a', { href: '#/admin/duplicates' }, t('Duplicates to review')) : null,
     can('moderator') ? h('a', { href: '#/admin/users' }, t('Users')) : null,
     h('a.user', { href: '#/account', title: u.email }, icon('user'), u.display_name),
     h('button', {

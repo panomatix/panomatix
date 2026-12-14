@@ -11,7 +11,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
 import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
-import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
+import { isUnofficial, lookText, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -377,6 +377,19 @@ function tilesGrid(ctx, loc, where, jurs, props) {
 
 /** Every official picture of the Convention for this sign, under the big one: a click shows it in
  *  place of the big picture; the designs it belongs to are named (or flagged when none matches). */
+/** A button shown once the OTHER signs that are most likely the same as this one are found (none: nothing). */
+function nearDuplicatesButton(s) {
+  const slot = h('span.contents');
+  get(`${signPath(s.data.reference)}/near-duplicates`).then(({ items }) => {
+    if (!items.length) return;
+    slot.append(h('button.btn', {
+      type: 'button', title: t('Signs of the same category that are most likely this same sign'),
+      onclick: () => openGatherDialog(s, items),
+    }, icon('layers'), t('Near-identical signs ({n})', { n: items.length })));
+  }).catch(() => {});
+  return slot;
+}
+
 function officialStrip(ctx, heroImg) {
   // The pictures matching a design already show in the "Designs" tabs below: only those matching no
   // design of the database are listed here, so they are not lost (their colours differ from every design).
@@ -609,7 +622,8 @@ export async function viewSign(ref) {
           ref.startsWith('OTHER:') && ctx.editable && can('moderator') ? h('button.btn', {
             type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
             onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
-          }, icon('move'), t('Merge into another sign')) : null))),
+          }, icon('move'), t('Merge into another sign')) : null,
+          ref.startsWith('OTHER:') && ctx.editable && can('moderator') && !s.deleted ? nearDuplicatesButton(s) : null))),
     h(editing ? 'div.sign-body.with-aside' : 'div.sign-body', {}, h('div.sign-main', {},
     h('section.sign-section', {},
       h('div.row.between', {},

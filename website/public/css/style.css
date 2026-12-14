@@ -569,6 +569,28 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: max-content;
 .loc-card[disabled] { opacity: .5; cursor: not-allowed; }
 .loc-card.current { border-color: var(--un-blue); opacity: .8; }
 .loc-card img { width: 64px; height: 64px; object-fit: contain; }
+.suggestions { margin-bottom: 10px; }
+.sug-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; padding: 2px; }
+.sug-card { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sug-card:hover { border-color: var(--un-blue); }
+.sug-card.current { border-color: var(--un-blue); box-shadow: 0 0 0 1px var(--un-blue); }
+.sug-card img, .sug-card .noimg { width: 52px; height: 52px; flex: none; object-fit: contain; display: grid; place-items: center; }
+.sug-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sug-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sug-why { color: var(--un-blue); }
+.contents { display: contents; }
+.dup-tools { flex-wrap: wrap; gap: 12px; align-items: center; margin: 12px 0; }
+.dup-list { display: flex; flex-direction: column; gap: 12px; }
+.dup-group { display: grid; grid-template-columns: 260px 1fr; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.dup-into { display: flex; gap: 10px; align-items: flex-start; padding-right: 12px; border-right: 1px solid var(--line); min-width: 0; }
+.dup-into img, .dup-into .noimg { width: 72px; height: 72px; flex: none; object-fit: contain; display: grid; place-items: center; }
+.dup-members { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; align-content: start; }
+.dup-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 12px; padding: 10px 0; margin-top: 12px; background: var(--bg); border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .dup-group { grid-template-columns: 1fr; } .dup-into { border-right: 0; padding-right: 0; } }
+.gather-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; max-height: 420px; overflow: auto; padding: 2px; margin-bottom: 10px; }
+.gather-card { display: flex; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.gather-card:has(input:checked) { border-color: var(--un-blue); box-shadow: 0 0 0 1px var(--un-blue); }
+.gather-card img, .gather-card .noimg { width: 52px; height: 52px; flex: none; object-fit: contain; display: grid; place-items: center; }
 .design-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px 12px; margin-bottom: 12px; }
 .design-form label { display: flex; flex-direction: column; gap: 2px; }
 .merge-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; margin-bottom: 10px; }
@@ -723,13 +745,6 @@ button.badge { border: 0; cursor: pointer; font: inherit; font-size: .7rem; }
 }
 
 /* images of every code of a national sign */
-.variant-images { margin-top: 18px; }
-.variant-images h5 { margin-top: 0; }
-.dz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius); }
-.dropzone.mini { min-height: 0; height: 112px; width: auto; padding: 8px 6px 6px; gap: 4px; }
-.dropzone.mini img { max-height: 70px; max-width: 100%; object-fit: contain; }
-.dropzone.mini .dz-empty { font-size: 1.6rem; }
-.dz-code { font-size: .74rem; color: var(--heading); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
 /* Sign page: the designs on the left, the countries still missing in a vertical column on the right */
 .sign-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
@@ -757,22 +772,6 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .wd .btn.small { line-height: 1.4; }
 
 /* National sign editor: every picture of each code, to choose the main one or hide a wrong one */
-.image-manager { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
-.image-manager h5 { margin: 0 0 4px; }
-.image-manager > p { margin: 0 0 10px; }
-.im-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.im-row:last-child { border-bottom: 0; }
-.im-code { flex: none; min-width: 90px; padding-top: 4px; font-size: .85rem; }
-.im-strip { display: flex; flex-wrap: wrap; gap: 10px; }
-.im-item { margin: 0; width: 132px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; }
-.im-item a { display: grid; place-items: center; height: 96px; padding: 8px; background: color-mix(in srgb, var(--line) 35%, transparent); }
-.im-item img { max-width: 100%; max-height: 80px; object-fit: contain; }
-.im-item.hidden img { opacity: .3; filter: grayscale(1); }
-.im-item figcaption { display: flex; flex-direction: column; gap: 6px; padding: 6px; font-size: .78rem; }
-.im-badge { align-self: flex-start; padding: 1px 6px; background: var(--un-blue); color: #fff; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
-.im-badge.off { background: var(--muted); }
-.im-actions { display: flex; flex-direction: column; gap: 4px; }
-.im-actions .btn.small { width: 100%; justify-content: center; font-size: .78rem; padding: 2px 6px; }
 
 /* Several countries at once: selection mode on the national sign cards */
 .tile { position: relative; }
@@ -836,13 +835,6 @@ button.mc-row:hover svg, button.mc-row:focus-visible svg { opacity: 1; }
 .tabpanel-head h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .tabpanel-head h3 .badge { margin: 0; padding: 2px 8px; line-height: 1.4; font-size: .72rem; }
 
-/* image from a Wikipedia link, under the pictures of a code */
-.im-row { flex-wrap: wrap; }
-.im-row .im-strip { flex: 1; }
-.im-row .im-link { flex-basis: 100%; gap: 8px; }
-.im-row .im-link input { flex: 1; min-width: 0; }
-.im-row .im-link input { padding: 6px 10px; font-size: .85rem; min-height: 32px; }
-.im-row .im-link { align-items: center; }
 
 /* sign name and its rename button */
 .sign-title { display: flex; align-items: flex-start; gap: 10px; }
@@ -867,3 +859,32 @@ details.menu .menu-list button:hover, details.menu .menu-list button:focus-visib
 details.menu .menu-list button span { display: flex; flex-direction: column; }
 details.menu .menu-list button small { color: var(--muted); font-size: .78rem; }
 details.menu .menu-list button.danger, details.menu .menu-list button.danger small { color: var(--danger, #c0392b); }
+
+/* pictures of a national sign, in its editor: a row per code */
+.images-box { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.images-box h5 { margin: 0 0 4px; }
+.images-box > p { margin: 0 0 8px; }
+.ims-row { display: flex; gap: 12px; align-items: flex-start; padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--line); }
+.ims-row:last-child { border-bottom: 0; }
+.ims-row.over { background: var(--un-blue-soft); outline: 1px dashed var(--un-blue); }
+.ims-code { flex: none; width: 110px; padding-top: 6px; font-size: .82rem; overflow-wrap: anywhere; }
+.ims-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.ims-strip { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.ims-tile { margin: 0; width: 78px; border: 1px solid var(--line); background: var(--bg); display: flex; flex-direction: column; position: relative; }
+.ims-tile a { display: grid; place-items: center; height: 64px; padding: 4px; background: color-mix(in srgb, var(--line) 30%, transparent); }
+.ims-tile img { max-width: 100%; max-height: 56px; object-fit: contain; }
+.ims-tile.main { border: 2px solid var(--un-blue); }
+.ims-tile.off img { opacity: .3; filter: grayscale(1); }
+.ims-tile figcaption { display: flex; justify-content: space-between; padding: 2px; }
+.ims-btn { background: none; border: 0; cursor: pointer; color: var(--muted); padding: 2px 4px; font-size: .9rem; line-height: 1; }
+.ims-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.ims-btn.star { color: var(--un-blue); font-size: 1rem; }
+.ims-btn.star:disabled { cursor: default; }
+.ims-add { display: flex; gap: 8px; }
+.ims-plus { height: 88px; align-items: center; justify-content: center; gap: 4px; color: var(--muted); font-size: .75rem; cursor: pointer; border-style: dashed; font: inherit; font-size: .75rem; }
+.ims-plus:hover { color: var(--un-blue); border-color: var(--un-blue); }
+.ims-more { align-self: center; }
+.ims-link input { flex: 1; min-width: 0; padding: 6px 10px; font-size: .85rem; }
+/* pictures in the details of a national sign: one per code */
+.unit-pic { margin: 0; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.unit-pic figcaption { font-size: .75rem; }

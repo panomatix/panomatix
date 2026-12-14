@@ -11,6 +11,7 @@ import { registerMetaRoutes } from './routes/meta.js';
 import { registerSignRoutes } from './routes/signs.js';
 import { registerUnitRoutes } from './routes/units.js';
 import { registerDesignRoutes } from './routes/designs.js';
+import { registerDuplicateRoutes } from './routes/duplicates.js';
 import { registerKindRoutes } from './routes/kinds.js';
 import { registerWikidataRoutes } from './routes/wikidata.js';
 import { ApiError, authenticate, enforceCsrf, paceApiClient } from './security.js';
@@ -32,6 +33,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerCountryRoutes(router);
   registerUnitRoutes(router);
   registerDesignRoutes(router);
+  registerDuplicateRoutes(router);
   registerKindRoutes(router);
   registerWikidataRoutes(router);
   registerImageRoutes(router);

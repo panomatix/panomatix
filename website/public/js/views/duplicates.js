@@ -1,0 +1,121 @@
+// Duplicates to review (moderators): the signs outside the Convention that are most likely the same sign, in
+// groups around the sign the others would join. Tick, then gather every ticked group in one go.
+import { can, get, post } from '../api.js';
+import { confirmDialog, h, signHref, toast } from '../dom.js';
+import { navigate } from '../app.js';
+import { t } from '../i18n.js';
+import { icon } from '../icons.js';
+import { displayName } from './list.js';
+import { lookText } from './designs.js';
+
+const PAGE = 40;
+const SD = 'OTHER-SD';
+const letter = (c) => c.split('-').at(-1);
+
+export async function viewDuplicates() {
+  if (!can('moderator')) {
+    navigate('#/');
+    return h('p', {}, t('You must be signed in.'));
+  }
+  const data = await get('/api/v1/duplicates');
+  const groups = data.groups;
+  const picked = new Map(groups.map((g) => [g.into.reference, new Set(g.members.filter((m) => m.sure).map((m) => m.reference))]));
+
+  // filters
+  const letters = [...new Set(groups.map((g) => letter(g.into.category)))].sort();
+  const category = h('select', {}, h('option', { value: '' }, t('All categories')),
+    letters.map((l) => h('option', { value: l }, l === 'SD' ? t('Unclassified only') : t('category {c}', { c: l }))));
+  const withSd = h('input', { type: 'checkbox' });
+  const sureOnly = h('input', { type: 'checkbox' });
+  let shown = PAGE;
+  const visible = () => groups.filter((g) => (!category.value || letter(g.into.category) === category.value)
+    && (!withSd.checked || g.into.category === SD || g.members.some((m) => m.category === SD))
+    && (!sureOnly.checked || g.members.some((m) => m.sure)));
+
+  const count = h('span.muted');
+  const gatherBtn = h('button.btn.primary', { type: 'button', onclick: () => submit() });
+  const updateCount = () => {
+    const n = [...picked.values()].reduce((s, x) => s + x.size, 0);
+    const g = [...picked.values()].filter((x) => x.size).length;
+    gatherBtn.replaceChildren(icon('layers'), t('Gather the ticked signs ({n})', { n }));
+    gatherBtn.disabled = !n;
+    count.textContent = t('{g} group(s) ticked', { g });
+  };
+
+  const tile = (m, group) => {
+    const box = h('input', { type: 'checkbox', checked: picked.get(group).has(m.reference) });
+    box.addEventListener('change', () => { if (box.checked) picked.get(group).add(m.reference); else picked.get(group).delete(m.reference); updateCount(); });
+    return h('label.gather-card', {},
+      box,
+      m.image ? h('img', { src: m.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.sug-text', {},
+        h('span', {}, h('a', { href: signHref(m.reference), target: '_blank' }, h('code.ref', {}, m.reference)), ' · ', t('{n} countries', { n: m.countries }),
+          m.category === SD ? h('span.badge', {}, t('unclassified')) : null),
+        h('span.sug-name', {}, displayName(m.name)),
+        h('span.small.muted', {}, lookText(m.labels)),
+        h('span.small.sug-why', {}, m.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: m.score }), ': « ', m.text, ' »',
+          m.look < 100 ? ` · ${t('look {p} % alike', { p: m.look })}` : '')));
+  };
+
+  const groupView = (g) => {
+    const a = g.into;
+    return h('section.dup-group', {},
+      h('div.dup-into', {},
+        a.image ? h('img', { src: a.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+        h('div', {},
+          h('div.small.muted', {}, t('Joins')),
+          h('a', { href: signHref(a.reference), target: '_blank' }, h('code.ref', {}, a.reference)),
+          h('div.sug-name', {}, displayName(a.name)),
+          h('div.small.muted', {}, t('{n} countries', { n: a.countries }), ' · ', a.category === SD ? t('unclassified') : t('category {c}', { c: letter(a.category) })),
+          g.members[0]?.into_text ? h('div.small', {}, '« ', g.members[0].into_text, ' »') : null)),
+      h('div.dup-members', {}, g.members.map((m) => tile(m, a.reference))));
+  };
+
+  const list = h('div.dup-list');
+  const draw = () => {
+    const v = visible();
+    list.replaceChildren(
+      h('p.muted', {}, t('{n} group(s)', { n: v.length })),
+      ...v.slice(0, shown).map(groupView),
+      v.length > shown ? h('button.btn', { type: 'button', onclick: () => { shown += PAGE; draw(); } }, t('Show more ({n} left)', { n: v.length - shown })) : null);
+  };
+  for (const el of [category, withSd, sureOnly]) el.addEventListener('change', () => { shown = PAGE; draw(); });
+
+  const setAll = (sure) => {
+    for (const g of visible()) picked.set(g.into.reference, new Set(g.members.filter((m) => sure && m.sure).map((m) => m.reference)));
+    draw();
+    updateCount();
+  };
+
+  const submit = async () => {
+    const chosen = groups.filter((g) => picked.get(g.into.reference).size)
+      .map((g) => ({ signs: [g.into.reference, ...picked.get(g.into.reference)] }));
+    const n = chosen.reduce((s, g) => s + g.signs.length - 1, 0);
+    if (!n) return;
+    if (!(await confirmDialog(t('Gather {n} sign(s) into {g} sign(s)? They are deleted after joining (they can be restored from their history).', { n, g: chosen.length })))) return;
+    gatherBtn.disabled = true;
+    try {
+      const r = await post('/api/v1/duplicates/gather', { groups: chosen });
+      toast(t('{n} sign(s) gathered.', { n: r.signs }));
+      navigate('#/admin/duplicates');
+    } catch (err) {
+      toast(err.message, 'error');
+      updateCount();
+    }
+  };
+
+  draw();
+  updateCount();
+  return h('section.page.duplicates', {},
+    h('h1', {}, t('Duplicates to review')),
+    h('p.muted', {}, t('Signs outside the Convention that are most likely the same sign: same category (or unclassified), no country in common, the same meaning (name or description of their national signs) and the same look (a close one for an unclassified sign). Each group joins the classified sign with the lowest number. The sure ones (same meaning, same look) are ticked; check the pictures before gathering.')),
+    h('div.row.dup-tools', {},
+      h('label', {}, t('Category'), ' ', category),
+      h('label.row', {}, withSd, ' ', t('With unclassified signs')),
+      h('label.row', {}, sureOnly, ' ', t('Sure ones only')),
+      h('span.grow'),
+      h('button.btn', { type: 'button', onclick: () => setAll(true) }, t('Tick the sure ones')),
+      h('button.btn', { type: 'button', onclick: () => setAll(false) }, t('Untick all'))),
+    list,
+    h('div.dup-foot', {}, count, gatherBtn));
+}

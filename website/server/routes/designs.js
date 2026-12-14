@@ -11,6 +11,11 @@
 //        national signs leaving the same design share it). An OTHER sign left without any country is deleted
 //        (soft, restorable), its reference kept in the target's legacy references.
 //        The OTHER signs are then renumbered (see renumber.js): the answer gives the references after it.
+//   GET  /api/v1/signs/{ref}/designs/{index}/similar: the designs, of any sign of the category, closest to one.
+//   GET  /api/v1/signs/{ref}/near-duplicates: OTHER signs most likely the same sign (same category, or any for an SD one).
+//   POST /api/v1/signs/{ref}/gather {version, signs: [refs], comment}
+//        (moderators) gather near-identical OTHER signs into the classified one with the lowest number (an
+//        unclassified SD sign only if all are); the others are deleted. One category, besides SD signs.
 import { addRevision, now, storeSign, transaction } from '../db.js';
 import { labelsKey } from '../images.js';
 import { readJson, send } from '../http.js';
@@ -54,6 +59,201 @@ export function designSuggestions(ctx, entry) {
     });
   }
   return [...found.values()].sort((a, b) => b.signs.length - a.signs.length).map((s) => ({ ...s, count: s.signs.length, signs: s.signs.slice(0, 5) }));
+}
+
+/** Designs of other signs (and of this one) that look most like design i of `entry`: the ones it is most
+ *  likely a duplicate of. Scored on the look (shape and colours first), the national codes they share
+ *  (same country, same code: the strongest hint), the names of the signs, and the category. */
+const LOOK_WEIGHTS = { shape: 3, background_color: 3, border_color: 2, symbol_color: 2, band: 1, band_color: 0.5, prohibition_bar: 1.5, bar_continuity: 0.5 };
+const LOOK_TOTAL = Object.values(LOOK_WEIGHTS).reduce((a, b) => a + b, 0);
+const codeBase = (c) => c.toLowerCase().replace(/[^a-z0-9:]/g, '').replace(/^([a-z-]+):/, '$1:');
+const words = (name) => new Set(Object.values(name ?? {}).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w.length > 2));
+
+/** How alike two looks are, 0 to 1 (shape and background colour weigh most). */
+export function lookScore(a, b) {
+  let look = 0;
+  for (const [key, w] of Object.entries(LOOK_WEIGHTS)) if ((a[key] ?? null) === (b[key] ?? null) || (key === 'band' && (a[key] ?? 'none') === (b[key] ?? 'none'))) look += w;
+  return look / LOOK_TOTAL;
+}
+
+export function similarDesigns(ctx, reference, entry, index, { limit = 8 } = {}) {
+  const src = entry.officialSign?.designs?.[index];
+  if (!src) return [];
+  const letter = letterOf(entry);
+  const srcCodes = new Map(); // country -> code bases of the design's national signs
+  for (const [jur, j] of Object.entries(src.jurisdictions ?? {})) {
+    srcCodes.set(jur, new Set(Object.values(j.languages ?? {}).flatMap((l) => l.codes ?? []).map(codeBase)));
+  }
+  const srcWords = words(entry.name);
+  const rows = /^[A-H]$/.test(letter)
+    ? ctx.db.prepare('SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?)').all(letter, `OTHER-${letter}`)
+    : ctx.db.prepare('SELECT reference, data FROM signs WHERE deleted=0 AND category=?').all(entry.category);
+  const out = [];
+  for (const row of rows) {
+    const e = row.reference === reference ? entry : JSON.parse(row.data);
+    const nameWords = words(e.name);
+    const common = [...srcWords].filter((w) => nameWords.has(w)).length;
+    // the sign's own other designs share its name: that says nothing about them
+    const nameScore = row.reference !== reference && srcWords.size && nameWords.size ? common / Math.max(srcWords.size, nameWords.size) : 0;
+    let images = null;
+    (e.officialSign?.designs ?? []).forEach((d, k) => {
+      if (row.reference === reference && k === index) return;
+      const look = lookScore(d, src);
+      // national codes in common: same country, same code (fr:B14 here and there)
+      const shared = [];
+      for (const [jur, j] of Object.entries(d.jurisdictions ?? {})) {
+        const mine = srcCodes.get(jur);
+        if (!mine) continue;
+        for (const c of Object.values(j.languages ?? {}).flatMap((l) => l.codes ?? [])) if (mine.has(codeBase(c)) && !shared.includes(c)) shared.push(c);
+      }
+      const score = look * 50 + Math.min(shared.length, 3) * 15 + nameScore * 20 + (row.reference === reference ? 5 : 0);
+      if (look < 0.5 && !shared.length) return; // too different to be the same sign
+      images ??= ctx.vienna.get(row.reference, e);
+      out.push({
+        reference: row.reference, name: e.name ?? {}, design: k, labels: pick(d), score: Math.round(score),
+        countries: Object.keys(d.jurisdictions ?? {}).length,
+        image: images.find((im) => im.designs.includes(k))?.url ?? firstImage(ctx, d.jurisdictions),
+        reasons: { same_look: look === 1, look: Math.round(look * 100), shared_codes: shared.slice(0, 5), close_name: nameScore >= 0.5, same_sign: row.reference === reference },
+      });
+    });
+  }
+  return out.sort((a, b) => b.score - a.score || b.countries - a.countries).slice(0, limit);
+}
+
+/** OTHER signs of the same category that are most likely the same sign as `entry`: they share a look, no
+ *  country has both (a country has one sign per meaning) and they mean the same thing — the English name
+ *  when it is a real one (most are "Finland sign C14", which says nothing), or the English description of
+ *  any of their national signs. `score` is the overlap of the closest two texts (1: the same words). */
+const AUTO_NAME = /^.+ sign \S+$/;
+const STOP_WORDS = new Set(['the', 'of', 'a', 'an', 'and', 'or', 'to', 'for', 'on', 'in', 'at', 'is', 'be', 'used', 'sign', 'signs', 'road', 'with', 'by', 'this', 'that', 'n', 'vehicles', 'alt', 'na']);
+// imported descriptions carry wiki leftovers ("alt=", "Ferry}}", "N/A Keep right") and some only say where a
+// sign is used ("Regulatory road sign in Québec."): that is no meaning
+const GENERIC_TEXT = /\bsigns? (?:in|used|of)\b/i;
+const cleanText = (text) => {
+  const t = (text ?? '').replace(/[{}]+|\balt=|^\s*N\/A\b/gi, '').trim();
+  return GENERIC_TEXT.test(t) ? '' : t;
+};
+const meaningWords = (text) => new Set(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w)));
+const places = (e) => [...(e.officialSign?.designs ?? []), ...(e.relatedSigns ?? [])];
+
+export function meanings(e) {
+  const out = new Map(); // words key -> {words, text}
+  const add = (raw) => {
+    const text = cleanText(raw);
+    if (!text || text.length > 200) return;
+    const w = meaningWords(text);
+    if (w.size) out.set([...w].sort().join(' '), { words: w, text });
+  };
+  const name = e.name?.en ?? '';
+  if (!AUTO_NAME.test(name)) add(name);
+  for (const c of places(e)) for (const u of Object.values(c.jurisdictions ?? {})) add(u.description?.en);
+  return [...out.values()];
+}
+
+export const jurisdictionsOf = (e) => new Set(places(e).flatMap((c) => Object.keys(c.jurisdictions ?? {})));
+
+export const UNCLASSIFIED = 'OTHER-SD';
+
+export function nearDuplicates(ctx, reference, entry, { min = 0.75, limit = 20 } = {}) {
+  if (!reference.startsWith('OTHER:')) return [];
+  const mine = meanings(entry);
+  if (!mine.length) return [];
+  const looks = new Set((entry.officialSign?.designs ?? []).map(labelsKey));
+  const jurs = jurisdictionsOf(entry);
+  const out = [];
+  // an unclassified sign (SD) is looked for in every category, and a classified one among the unclassified too:
+  // gathering them classifies it
+  const rows = entry.category === UNCLASSIFIED
+    ? ctx.db.prepare("SELECT reference, data FROM signs WHERE deleted=0 AND reference LIKE 'OTHER:%' AND reference<>?").all(reference)
+    : ctx.db.prepare('SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?) AND reference<>?').all(entry.category, UNCLASSIFIED, reference);
+  for (const row of rows) {
+    const e = JSON.parse(row.data);
+    const sameLooks = (e.officialSign?.designs ?? []).filter((d) => looks.has(labelsKey(d))).length;
+    // the looks of unclassified signs are often incomplete: a close look is enough when one of the two is one
+    const unclassified = entry.category === UNCLASSIFIED || e.category === UNCLASSIFIED;
+    let closest = { look: sameLooks ? 1 : 0, design: (e.officialSign?.designs ?? []).find((d) => looks.has(labelsKey(d))) };
+    if (!sameLooks && unclassified) {
+      for (const d of e.officialSign?.designs ?? []) {
+        for (const m of entry.officialSign?.designs ?? []) {
+          const look = lookScore(d, m);
+          if (look > closest.look) closest = { look, design: d };
+        }
+      }
+    }
+    if (closest.look < (unclassified ? 0.6 : 1)) continue;
+    const theirs = jurisdictionsOf(e);
+    if ([...theirs].some((j) => jurs.has(j))) continue;
+    let best = { score: 0 };
+    for (const a of mine) {
+      for (const b of meanings(e)) {
+        const common = [...a.words].filter((w) => b.words.has(w)).length;
+        const score = common / (a.words.size + b.words.size - common);
+        if (score > best.score) best = { score, mine: a.text, theirs: b.text };
+      }
+    }
+    if (best.score < min) continue;
+    const d0 = closest.design;
+    out.push({
+      reference: row.reference, category: e.category, name: e.name ?? {}, countries: theirs.size, same_looks: sameLooks,
+      look: Math.round(closest.look * 100),
+      score: Math.round(best.score * 100), text: best.theirs, my_text: best.mine,
+      image: firstImage(ctx, d0.jurisdictions), labels: pick(d0),
+    });
+  }
+  return out.sort((a, b) => b.score - a.score || b.countries - a.countries).slice(0, limit);
+}
+
+/** "OTHER:C25" -> 25 (the OTHER signs are numbered by their number of countries: the lowest is the most used). */
+export const otherNumber = (ref) => Number(/(\d+)$/.exec(ref)?.[1] ?? Infinity);
+
+/** Move every national sign of `src` into `dst`: into the design with the same look, or a new unofficial
+ *  design per place of `src` without one. Returns the lines for the history. */
+function moveEverything(src, dst) {
+  const moved = [];
+  for (const c of places(src)) {
+    let index = dst.officialSign.designs.findIndex((d) => labelsKey(d) === labelsKey(c));
+    for (const [jur, data] of Object.entries(c.jurisdictions ?? {})) {
+      if (index < 0) {
+        dst.officialSign.designs.push(newDesignFrom(pick(c), Array.isArray(c.versions) ? { ...Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'jurisdictions')), versions: [] } : null));
+        index = dst.officialSign.designs.length - 1;
+      }
+      const how = place(dst.officialSign.designs[index], jur, data);
+      const code = Object.values(data.languages ?? {})[0]?.code ?? jur;
+      moved.push(`${code} → design ${index + 1}${how === 'added' ? '' : ' (merged with the existing national sign)'}`);
+    }
+    c.jurisdictions = {};
+  }
+  return moved;
+}
+
+/** Gather the signs `refs` into the classified one with the lowest number (inside a transaction; the caller
+ *  renumbers the OTHER signs of `letters` afterwards). */
+export function gatherSigns(ctx, user, refs, { ts, version, versionOf, comment }) {
+  const rows = refs.map((r) => loadRow(ctx, r));
+  for (const row of rows) {
+    if (!row.reference.startsWith('OTHER:')) throw new ApiError(400, 'not_other', `${row.reference} is not a sign outside the Convention.`);
+    writable(row, row.reference === versionOf ? version : undefined);
+  }
+  const entries = new Map(rows.map((row) => [row.reference, JSON.parse(row.data)]));
+  // one category, besides unclassified signs (SD): those join the classified one, which classifies them
+  const classified = [...new Set(rows.map((row) => entries.get(row.reference).category).filter((c) => c !== UNCLASSIFIED))];
+  if (classified.length > 1) throw new ApiError(400, 'other_category', `These signs are in different categories (${classified.join(', ')}): gather signs of one category only.`);
+  const rank = (row) => (entries.get(row.reference).category === UNCLASSIFIED ? 1 : 0);
+  rows.sort((a, b) => rank(a) - rank(b) || otherNumber(a.reference) - otherNumber(b.reference));
+  const [tRow, ...others] = rows;
+  const dst = entries.get(tRow.reference);
+  const note = cleanComment(comment);
+  const lines = [];
+  for (const row of others) {
+    const src = entries.get(row.reference);
+    const moved = moveEverything(src, dst);
+    lines.push(`${row.reference}: ${moved.join(', ')}`);
+    pruneEmptyOtherDesigns(src);
+    if (!(dst.legacyReferences ?? []).includes(row.reference)) dst.legacyReferences = [...(dst.legacyReferences ?? []), row.reference];
+    store(ctx, row, src, { userId: user.id, ts, deleted: true, comment: `${note ? `${note} — ` : ''}Near-identical sign: gathered into ${tRow.reference}` });
+  }
+  store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Gathered near-identical signs: ${lines.join('; ')}`.slice(0, 2000) });
+  return { into: tRow.reference, gathered: others.map((r) => r.reference), letters: rows.map((row) => otherLetter(row.reference)) };
 }
 
 /** Is design i of a Convention sign drawn by the Convention? It is when an official model shows its look; a sign
@@ -296,6 +496,39 @@ export function registerDesignRoutes(router) {
       result = { reference: renamed.get(row.reference) ?? row.reference };
     });
     send(ctx, 200, { ...result, version: loadRow(ctx, result.reference).version });
+  });
+
+  router.add('GET', '/api/v1/signs/:ref/designs/:index/similar', (ctx) => {
+    const row = loadRow(ctx, ctx.params.ref);
+    const index = Number(ctx.params.index);
+    const entry = JSON.parse(row.data);
+    if (!Number.isInteger(index) || !entry.officialSign?.designs?.[index]) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
+    send(ctx, 200, { items: similarDesigns(ctx, row.reference, entry, index) });
+  });
+
+  router.add('GET', '/api/v1/signs/:ref/near-duplicates', (ctx) => {
+    const row = loadRow(ctx, ctx.params.ref);
+    send(ctx, 200, { items: nearDuplicates(ctx, row.reference, JSON.parse(row.data)) });
+  });
+
+  // Gather near-identical OTHER signs of one category (and unclassified ones, SD) into the classified one with the
+// lowest number (the most used):
+  // every national sign of the others joins it, and the others, then empty, are deleted (restorable).
+  router.add('POST', '/api/v1/signs/:ref/gather', async (ctx) => {
+    const user = requireUser(ctx, 'moderator');
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    const refs = [...new Set([ctx.params.ref, ...(Array.isArray(body.signs) ? body.signs : [])].filter((r) => typeof r === 'string'))];
+    if (refs.length < 2) throw new ApiError(400, 'nothing_to_gather', 'Choose at least one other sign to gather with this one.');
+    if (refs.length > 30) throw new ApiError(400, 'too_many', 'Gather at most 30 signs at once.');
+    let result;
+    transaction(ctx.db, () => {
+      const ts = now();
+      const g = gatherSigns(ctx, user, refs, { ts, version: Number.isInteger(body.version) ? body.version : undefined, versionOf: ctx.params.ref, comment: body.comment });
+      const renamed = renumberOthers(ctx.db, g.letters, { userId: user.id, ts });
+      result = { reference: renamed.get(g.into) ?? g.into, gathered: g.gathered, deleted: g.gathered.includes(ctx.params.ref) };
+    });
+    send(ctx, 200, result);
   });
 
   router.add('GET', '/api/v1/signs/:ref/design-suggestions', (ctx) => {

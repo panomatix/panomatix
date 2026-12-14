@@ -123,6 +123,38 @@ function signPicker({ value = '', exclude = null, onPick }) {
   return { input, el: h('div.sign-picker', {}, h('div.row', {}, input, h('button.btn', { type: 'button', onclick: run }, t('Search'))), results) };
 }
 
+// --- Closest designs ------------------------------------------------------------------------------
+
+/** The designs, of any sign, closest to design i of ref (same look, national codes in common, close name),
+ *  as cards with why each one is proposed; a click calls onChoose(reference, design). */
+function suggestions(ref, i, { skipOwn = false, onChoose }) {
+  const box = h('div.suggestions', {}, h('p.muted.small', {}, t('Looking for close designs…')));
+  const reasons = (r) => [
+    r.same_look ? t('same look') : t('look {p} % alike', { p: r.look }),
+    r.shared_codes?.length ? t('codes in common: {codes}', { codes: r.shared_codes.join(', ') }) : null,
+    r.close_name ? t('close name') : null,
+    r.same_sign ? t('this sign') : null,
+  ].filter(Boolean).join(' · ');
+  get(`${signPath(ref)}/designs/${i}/similar`).then(({ items }) => {
+    const list = items.filter((x) => !(skipOwn && x.reference === ref));
+    if (!list.length) { box.replaceChildren(h('p.muted.small', {}, t('No close design found: search the sign below.'))); return; }
+    box.replaceChildren(h('div.sug-grid', {}, list.map((x) => h('button.sug-card', {
+      type: 'button', title: displayName(x.name),
+      onclick: (e) => {
+        box.querySelectorAll('.sug-card').forEach((b) => b.classList.toggle('current', b === e.currentTarget));
+        onChoose(x.reference, x.design);
+      },
+    },
+    x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+    h('span.sug-text', {},
+      h('span', {}, h('code.ref', {}, x.reference), ' · ', t('Design {n}', { n: x.design + 1 })),
+      h('span.sug-name', {}, displayName(x.name)),
+      h('span.small.muted', {}, lookText(x.labels), ' · ', t('{n} countries', { n: x.countries })),
+      h('span.small.sug-why', {}, reasons(x.reasons)))))));
+  }).catch((err) => box.replaceChildren(h('p.error', {}, err.message)));
+  return box;
+}
+
 // --- Merge an OTHER sign ------------------------------------------------------------------------
 
 /** Every place of a sign holding national signs: its designs, then its related signs. */
@@ -321,11 +353,22 @@ export function openMergeDesignDialog(sign, i, { imageOf }) {
       navigate(own || r.deleted ? `${signHref(r.reference)}?tab=${r.loc}` : signHref(r.from ?? ref));
     } catch (err) { toast(err.message, 'error'); }
   };
+  const proposed = suggestions(ref, i, {
+    onChoose: async (r, k) => {
+      search.value = r;
+      await pick();
+      if (target.data.reference !== r) return;
+      chosen = k;
+      cards.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b.dataset.design === String(k)));
+    },
+  });
   const { close } = modal('dialog.wide', t('Merge design {n} into another design', { n: i + 1 }),
     h('p', {}, lookText(designs[i])),
     h('p.muted', {}, units.length
       ? t('Its {n} national sign(s) join the chosen design; a country already there keeps one national sign with everything of both.', { n: units.length })
       : t('No country uses this design.')),
+    h('h4', {}, t('Closest designs')),
+    proposed,
     h('h4', {}, t('Sign')),
     picker.el,
     signLine,
@@ -424,6 +467,17 @@ export function openMoveDesignDialog(sign, i, voc, { imageOf }) {
     h('p.muted', {}, t('Every national sign of the design goes with it: codes, texts, panels and parameters. A country already in the design it joins keeps one national sign with everything of both.')),
     h('div.stack', {},
       h('label.row', {}, toSign, ' ', t('To an existing sign')),
+      suggestions(ref, i, {
+        skipOwn: true,
+        onChoose: async (r, k) => {
+          search.value = r;
+          toSign.checked = true;
+          await showTarget();
+          if (target?.data.reference !== r) return;
+          into = k;
+          targetBox.querySelectorAll('.loc-card').forEach((b) => b.classList.toggle('current', b.dataset.into === String(k)));
+        },
+      }),
       picker.el,
       targetBox,
       h('label.row', {}, toNew, ' ', t('To a new sign outside the Convention')),
@@ -472,4 +526,66 @@ export function openDeleteDesignDialog(sign, i) {
         h('div.stack', {}, h('div.row', {}, moveRadio, to), deleteRadio)]
       : h('p.muted', {}, t('No country uses this design.')),
     h('div.row.end.modal-foot', {}, comment, h('button.btn.danger', { type: 'button', onclick: submit }, t('Delete the design'))));
+}
+
+// --- Gather near-identical OTHER signs ---------------------------------------------------------------
+
+const otherNumber = (r) => Number(/(\d+)$/.exec(r)?.[1] ?? Infinity);
+
+/** The OTHER signs of the same category that look like the same sign as this one (same look, no country in
+ *  both, same meaning): tick them, and they all join the one with the lowest number. */
+export function openGatherDialog(sign, items) {
+  const ref = sign.data.reference;
+  const SD = 'OTHER-SD';
+  const categoryOf = new Map([[ref, sign.data.category], ...items.map((x) => [x.reference, x.category])]);
+  const letter = (c) => c.split('-').at(-1);
+  const picked = new Set(items.filter((x) => x.score >= 90 && x.look >= 100).map((x) => x.reference));
+  const target = h('p.banner');
+  let blocked = false;
+  // as the server does: the classified sign with the lowest number keeps everything (an unclassified one only if all are)
+  const showTarget = () => {
+    const all = [ref, ...picked];
+    const classified = [...new Set(all.map((r) => categoryOf.get(r)).filter((c) => c !== SD))];
+    blocked = classified.length > 1;
+    const rank = (r) => (categoryOf.get(r) === SD ? 1 : 0);
+    const into = [...all].sort((a, b) => rank(a) - rank(b) || otherNumber(a) - otherNumber(b))[0];
+    target.classList.toggle('warn', blocked);
+    target.replaceChildren(!picked.size ? t('Tick the signs that are the same as this one.')
+      : blocked ? t('The ticked signs are in different categories ({list}): keep the ones of one category.', { list: classified.map(letter).join(', ') })
+      : [t('The {n} signs join {into}, the one with the lowest number; the others are deleted (they can be restored from their history).', { n: all.length, into }),
+        all.some((r) => categoryOf.get(r) === SD) && categoryOf.get(into) !== SD ? ` ${t('The unclassified signs are thus classified in {c}.', { c: letter(categoryOf.get(into)) })}` : ''].join(''));
+  };
+  const cards = items.map((x) => {
+    const box = h('input', { type: 'checkbox', checked: picked.has(x.reference) });
+    box.addEventListener('change', () => { if (box.checked) picked.add(x.reference); else picked.delete(x.reference); showTarget(); });
+    return h('label.gather-card', {},
+      box,
+      x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.sug-text', {},
+        h('span', {}, h('a', { href: signHref(x.reference), target: '_blank' }, h('code.ref', {}, x.reference)), ' · ', t('{n} countries', { n: x.countries }),
+          x.category !== sign.data.category ? h('span.badge', {}, x.category === SD ? t('unclassified') : t('category {c}', { c: letter(x.category) })) : null),
+        h('span.sug-name', {}, displayName(x.name)),
+        h('span.small.muted', {}, lookText(x.labels)),
+        h('span.small.sug-why', {}, x.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: x.score }), ': « ', x.text, ' »',
+          x.look < 100 ? ` · ${t('look {p} % alike', { p: x.look })}` : '')));
+  });
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    if (!picked.size || blocked) { toast(target.textContent, 'error'); return; }
+    if (!(await confirmDialog(target.textContent))) return;
+    try {
+      const r = await post(`${signPath(ref)}/gather`, { version: sign.version, signs: [...picked], comment: comment.value });
+      toast(t('{n} sign(s) gathered into {ref}.', { n: r.gathered.length, ref: r.reference }));
+      close();
+      navigate(signHref(r.reference));
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  showTarget();
+  const { close } = modal('dialog.wide', t('Near-identical signs'),
+    h('p.muted', {}, t('Signs of the same category with the same look, no country in common and the same meaning (name or description of their national signs). Check them before gathering.'),
+      ' ', t('Unclassified signs (SD) are compared with every category.')),
+    h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
+    h('div.gather-list', {}, cards),
+    target,
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Gather'))));
 }

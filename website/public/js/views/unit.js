@@ -99,9 +99,24 @@ export function unitDetails(jur, images) {
   const params = Object.entries(jur.parameters ?? {}).filter(([, p]) => p.values?.length);
   const line = (label, value) => [h('dt', {}, label), h('dd', {}, value)];
   return h('div.unit-details', {},
-    h('div.unit-pics', {}, urls.length ? urls.slice(0, 8).map((u) => downloadable(h('img', { src: u, alt: '', loading: 'lazy' }), u)) : h('span.muted.small', {}, t('no image'))),
+    // one picture per code (the one shown), its code under it; the other pictures of the code are counted
+    h('div.unit-pics', {}, urls.length ? codes.flatMap((c) => {
+      const fileOf = (u) => decodeURIComponent(u.split('/').pop());
+      const own = (images[c] ?? []).filter((u) => { const o = matchCode(fileOf(u), codes); return !o || o === c; });
+      if (!own.length) return [];
+      return [h('figure.unit-pic', {},
+        downloadable(h('img', { src: own[0], alt: c, loading: 'lazy' }), own[0]),
+        codes.length > 1 || own.length > 1 ? h('figcaption', {}, codes.length > 1 ? h('code', {}, c) : null,
+          own.length > 1 ? h('span.muted', { title: t('Other images of this code, e.g. other values') }, ` ${t('+{n} image(s)', { n: own.length - 1 })}`) : null) : null)];
+    }) : h('span.muted.small', {}, t('no image'))),
     h('dl.kv-list', {},
-      line(codes.length > 1 ? t('Codes') : t('Code'), codes.map((c) => h('code.chip', {}, c))),
+      // with several codes, each picture names its code: list here only the codes without a picture
+      (() => {
+        const pictured = new Set(codes.filter((c) => (images[c] ?? []).length));
+        const rest = codes.length > 1 ? codes.filter((c) => !pictured.has(c)) : codes;
+        if (!rest.length) return null;
+        return line(codes.length > 1 ? t('Codes without image') : t('Code'), rest.map((c) => h('code.chip', {}, c)));
+      })(),
       shown.length ? line(t('Meaning'), h('ul.plain', {}, shown.map(([lk, v]) => h('li', {}, lk !== lang ? [h('span.chip', {}, lk), ' '] : null, v)))) : null,
       texts.length ? line(t('Text on the sign'), h('ul.plain', {}, texts.map(([lk, l]) => h('li', {}, texts.length > 1 ? [h('span.chip', {}, lk), ' '] : null, l.text)))) : null,
       params.length ? line(t('Values'), h('ul.plain', {}, params.map(([pk, p]) => h('li', {}, h('span.muted', { title: p.description ?? '' }, `${p.description && p.description.length <= 40 ? p.description : pk.replace(/_/g, ' ')} : `), p.values.join(', '), p.unit ? ` ${p.unit}` : '')))) : null,
@@ -579,60 +594,94 @@ export function matchCode(name, codes) {
   return ends.length && (ends.length === 1 || ends[0][1].length > ends[1][1].length) ? ends[0][0] : null;
 }
 
-/** Every picture of each saved code, hidden ones too: choose the main one, hide a wrong one, show it again.
- *  `images` (code -> urls shown) is kept up to date for the rest of the editor. */
-function imageManager(codes, images, redraw) {
+/** One place for the pictures of a national sign: a row per code, its pictures as small thumbnails.
+ *  ★ marks the picture shown everywhere (click another one's ★ to show it instead), the eye hides a wrong
+ *  one (it stays on the server; "hidden" shows them again). Each picture is listed once, under the code
+ *  its file is named after: a code like fr:B14 also finds fr:B14_110's picture, which goes under fr:B14_110.
+ *  "+" adds a file or a Wikipedia link; files dropped anywhere go to the code their name contains. */
+function imagesSection(codes, { savedCodes, images, pendingUploads, takeFiles, redraw }) {
   if (!codes.length) return null;
-  const box = h('div.image-manager', {},
-    h('h5', {}, t('Manage the images')),
-    h('p.small.muted', {}, t('The first visible image is the one shown everywhere. Hide a wrong image: it stays on the server and can be shown again.')));
+  const fileOf = (p) => p.split('/').pop();
+  const ownerOf = (p) => matchCode(fileOf(p), codes);
   const row = (code) => {
-    const strip = h('div.im-strip', {}, h('span.small.muted', {}, t('Loading…')));
+    const strip = h('div.ims-strip', {}, h('span.small.muted', {}, t('Loading…')));
+    const linkRow = h('div.row.ims-link', { hidden: true });
+    let showHidden = false;
+    const add = () => {
+      const input = h('input', { type: 'file', multiple: true, accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,image/*', class: 'visually-hidden' });
+      input.addEventListener('change', () => takeFiles(input.files, code));
+      return h('div.ims-add', {},
+        h('label.ims-tile.ims-plus', { title: t('Add an image file') }, icon('plus'), h('span', {}, t('File')), input),
+        savedCodes.has(code) ? h('button.ims-tile.ims-plus', { type: 'button', title: t('Take the image from a Wikipedia or Wikimedia Commons link'), onclick: () => { linkRow.hidden = !linkRow.hidden; linkRow.querySelector('input')?.focus(); } }, icon('globe'), h('span', {}, t('Link'))) : null);
+    };
     const draw = (all) => {
-      if (!all.length) return strip.replaceChildren(h('span.small.muted', {}, t('No image yet: drop one above.')));
-      const firstShown = all.find((x) => !x.hidden);
-      strip.replaceChildren(...all.map((x) => {
-        const main = x === firstShown;
-        const act = (action) => post('/api/v1/images/choice', { code, path: x.path, action })
-          .then((r) => { images[code] = r.images; draw(r.all); if (action !== 'show') redraw(); })
-          .catch((err) => toast(err.message, 'error'));
-        return h(x.hidden ? 'figure.im-item.hidden' : 'figure.im-item', {},
-          h('a', { href: x.url, target: '_blank', rel: 'noopener', title: x.path.split('/').pop() }, h('img', { src: x.url, alt: code, loading: 'lazy' })),
-          h('figcaption', {},
-            main ? h('span.im-badge', {}, t('Main image')) : x.hidden ? h('span.im-badge.off', {}, t('Hidden')) : null,
-            h('span.im-actions', {},
-              !main ? h('button.btn.small', { type: 'button', title: t('Show this image first'), onclick: () => act('main') }, icon('check'), t('Make main')) : null,
-              x.hidden
-                ? h('button.btn.small', { type: 'button', onclick: () => act('show') }, t('Show'))
-                : h('button.btn.small.danger', { type: 'button', title: t('Hide this image for this code'), onclick: () => act('hide') }, icon('trash'), t('Hide')))));
-      }));
+      // a picture whose file is named after another code of this national sign is listed there
+      const mine = all.filter((x) => { const o = ownerOf(x.path); return !o || o === code; });
+      const visible = mine.filter((x) => !x.hidden);
+      const hidden = mine.filter((x) => x.hidden);
+      const main = visible[0];
+      const act = (x, action) => post('/api/v1/images/choice', { code, path: x.path, action })
+        .then((r) => { images[code] = r.images; draw(r.all); if (action !== 'show') redraw(); })
+        .catch((err) => toast(err.message, 'error'));
+      const thumb = (x) => h(x.hidden ? 'figure.ims-tile.off' : x === main ? 'figure.ims-tile.main' : 'figure.ims-tile', { title: fileOf(x.path) },
+        h('a', { href: x.url, target: '_blank', rel: 'noopener' }, h('img', { src: x.url, alt: code, loading: 'lazy' })),
+        h('figcaption', {},
+          x.hidden
+            ? h('button.ims-btn', { type: 'button', title: t('Show this image again'), onclick: () => act(x, 'show') }, icon('eye'))
+            : [
+              h('button.ims-btn.star', { type: 'button', 'aria-pressed': String(x === main), title: x === main ? t('Shown everywhere') : t('Show this image everywhere'), disabled: x === main, onclick: () => act(x, 'main') }, x === main ? '★' : '☆'),
+              h('button.ims-btn', { type: 'button', title: t('Hide this image (wrong picture)'), onclick: () => act(x, 'hide') }, icon('close')),
+            ]));
+      strip.replaceChildren(...[
+        ...visible.map(thumb),
+        ...(showHidden ? hidden.map(thumb) : []),
+        add(),
+        hidden.length ? h('button.linkish.small.ims-more', { type: 'button', onclick: () => { showHidden = !showHidden; draw(all); } },
+          showHidden ? t('Hide the hidden images') : t('{n} hidden', { n: hidden.length })) : null].filter(Boolean));
     };
-    get(`/api/v1/images?code=${encodeURIComponent(code)}&all=1`).then((r) => draw(r.all ?? [])).catch((err) => strip.replaceChildren(h('span.error.small', {}, err.message)));
-    // or take the picture from its Wikipedia / Wikimedia Commons link
-    const link = h('input', { type: 'url', placeholder: t('Link of the image on Wikipedia or Wikimedia Commons'), autocomplete: 'off' });
-    const fetchBtn = h('button.btn.small', { type: 'button' }, icon('download'), t('Get the image'));
-    const fetchIt = async () => {
-      const url = link.value.trim();
-      if (!url) { link.focus(); return; }
-      fetchBtn.disabled = true;
-      fetchBtn.textContent = t('Downloading…');
-      try {
-        const r = await post('/api/v1/images/from-url', { code, url });
-        images[code] = r.images;
-        draw(r.all);
-        redraw();
-        link.value = '';
-        toast(t('Image taken from Wikimedia.'));
-      } catch (err) { toast(err.message, 'error'); }
-      fetchBtn.disabled = false;
-      fetchBtn.replaceChildren(icon('download'), t('Get the image'));
-    };
-    fetchBtn.addEventListener('click', fetchIt);
-    link.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchIt(); } });
-    return h('div.im-row', {}, codes.length > 1 ? h('code.im-code', {}, code) : null, strip, h('div.row.im-link', {}, link, fetchBtn));
+    if (savedCodes.has(code)) {
+      get(`/api/v1/images?code=${encodeURIComponent(code)}&all=1`).then((r) => draw(r.all ?? [])).catch((err) => strip.replaceChildren(h('span.error.small', {}, err.message)));
+      // the Wikipedia link, opened by "Link"
+      const link = h('input', { type: 'url', placeholder: t('Link of the image on Wikipedia or Wikimedia Commons'), autocomplete: 'off' });
+      const go = h('button.btn.small', { type: 'button' }, icon('download'), t('Get the image'));
+      const fetchIt = async () => {
+        const url = link.value.trim();
+        if (!url) { link.focus(); return; }
+        go.disabled = true;
+        try {
+          const r = await post('/api/v1/images/from-url', { code, url });
+          images[code] = r.images;
+          link.value = '';
+          linkRow.hidden = true;
+          toast(t('Image taken from Wikimedia.'));
+          draw(r.all);
+          redraw();
+        } catch (err) { toast(err.message, 'error'); }
+        go.disabled = false;
+      };
+      go.addEventListener('click', fetchIt);
+      link.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fetchIt(); } });
+      linkRow.append(link, go);
+    } else {
+      // a code not saved yet: its file waits for the save
+      const pend = pendingUploads.get(code);
+      strip.replaceChildren(...[pend ? h('figure.ims-tile', { title: pend.name }, h('img', { src: URL.createObjectURL(pend), alt: '' }), h('figcaption.small.muted', {}, t('Will be uploaded on save'))) : null, add()].filter(Boolean));
+    }
+    return h('div.ims-row', {
+      ondragover: (e) => { e.preventDefault(); e.currentTarget.classList.add('over'); },
+      ondragleave: (e) => e.currentTarget.classList.remove('over'),
+      ondrop: (e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('over'); takeFiles(e.dataTransfer.files, code); },
+    }, h('code.ims-code', {}, code), h('div.ims-body', {}, strip, linkRow));
   };
-  box.append(...codes.map(row));
-  return box;
+  return h('div.images-box', {
+    ondragover: (e) => e.preventDefault(),
+    ondrop: (e) => { e.preventDefault(); takeFiles(e.dataTransfer.files, null); },
+  },
+  h('h5', {}, t('Images')),
+  h('p.small.muted', {}, codes.length > 1
+    ? t('★ marks the image shown for each code. Drop files on a code, or anywhere here: each goes to the code its name contains (BR-25.svg → br:25).')
+    : t('★ marks the image shown everywhere. Drop files here to add them.')),
+  codes.map(row));
 }
 
 export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryCode } = {}) {
@@ -711,15 +760,6 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
       input);
     };
     const drop = code ? dropzone(code, { big: true }) : h('label.dropzone', { onclick: () => toast(t('Enter the code first.'), 'error') }, h('span.dz-empty', {}, '＋'), h('span.dz-hint', {}, t('Add an image')));
-    // every code of the country, each with its picture: replace one, or drop several files at once
-    const gallery = allCodes.length > 1 ? h('div.variant-images', {},
-      h('h5', {}, t('Images of every code')),
-      h('p.small.muted', {}, t('Drop one image on a code, or several files anywhere here: each goes to the code its file name contains (BR-25.svg → br:25).')),
-      h('div.dz-grid', {
-        ondragover: (e) => e.preventDefault(),
-        ondrop: (e) => { if (e.target.closest('label.dropzone')) return; e.preventDefault(); takeFiles(e.dataTransfer.files, null); },
-      }, allCodes.map((c) => dropzone(c)))) : null;
-
     let codeBlock;
     if (shared) {
       const others = (first?.codes ?? []).filter((c) => c !== code);
@@ -802,7 +842,7 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
             renderItem: (s, i, p) => h('div.grid2', {}, field('File', text(s, 'file', { path: p })), field('URL', text(s, 'url', { path: p, nullable: true }))),
           })
           : h('button.btn.small', { type: 'button', onclick: () => { d.sources = []; r3(); } }, `+ ${t('Add a source')}`)))));
-    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), gallery, imageManager(allCodes.filter((c) => savedCodes.has(c)), images, redraw), more];
+    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), imagesSection(allCodes, { savedCodes, images, pendingUploads, takeFiles, redraw }), more];
   }, 'section', { class: 'variant' });
 
   const signImg = () => images[mainCode(state.data)]?.[0] ?? here?.image ?? null;
