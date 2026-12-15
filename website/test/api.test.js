@@ -20,6 +20,7 @@ import { renumberOthers } from '../server/renumber.js';
 import { normalizeEntry, validateEntry } from '../server/validation.js';
 import { jurisdictionsOf } from '../server/routes/designs.js';
 import { applyGathering } from '../server/gathering.js';
+import { applyMapping } from '../server/mapping.js';
 import sharp from 'sharp';
 
 const fixture = JSON.parse(fs.readFileSync(new URL('./fixture.json', import.meta.url), 'utf8'));
@@ -1856,5 +1857,41 @@ describe('gathering plan (tools/gather)', () => {
       renumberOthers(db, ['B']);
     });
     assert.deepEqual(JSON.parse(db.prepare('SELECT signs FROM gather_proposals WHERE id=?').get(pending.id).signs).sort(), [holder('tg:Z1'), holder('bj:Z1')].sort());
+  });
+});
+
+describe('validated picture proposals (tools/mapping)', () => {
+  test('only approved or corrected items are imported: a picture on its code, a new code next to another', async () => {
+    const dir = path.join(config.imagesDir, 'be_belgium', 'b_priority_signs', 'other');
+    fs.mkdirSync(dir, { recursive: true });
+    const svg = (w) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10"/>`;
+    const rel = (n) => `be_belgium/b_priority_signs/other/${n}`;
+    for (const [n, w] of [['BE-B1_old.svg', 11], ['BE-B1bis.svg', 12], ['BE-B1ter.svg', 13], ['BE-B1q.svg', 14]]) fs.writeFileSync(path.join(dir, n), svg(w));
+    // a national sign of the database as it is now (earlier tests moved some around)
+    const { code: anchor, reference: ref } = db.prepare("SELECT c.code, c.reference FROM sign_codes c JOIN signs s ON s.reference=c.reference WHERE s.deleted=0 AND c.country_code='be' AND c.reference LIKE 'VIENNA:%' LIMIT 1").get();
+    const before = db.prepare("SELECT version FROM signs WHERE reference=?").get(ref).version;
+    const file = { format: 'panomatix-proposals/1', items: [
+      { id: 'p1', type: 'picture', image: { path: rel('BE-B1_old.svg') }, proposal: { code: anchor }, status: 'approved' },
+      { id: 'p2', type: 'unit', image: { path: rel('BE-B1bis.svg') }, proposal: { code: 'be:B1bis', with: anchor }, status: 'pending' },
+      { id: 'p3', type: 'unit', image: { path: rel('BE-B1ter.svg') }, proposal: { code: 'be:B1x', with: 'zz:none' }, status: 'corrected', decision: { final: { code: 'be:B1ter', with: anchor } } },
+      { id: 'p4', type: 'picture', image: { path: rel('BE-B1q.svg') }, proposal: { code: 'be:NOPE' }, status: 'approved' },
+      { id: 'p5', type: 'picture', image: { path: rel('BE-B1q.svg'), sha256: 'x' }, proposal: { code: anchor }, status: 'rejected' },
+    ] };
+    const dry = applyMapping(db, config, file, { dryRun: true });
+    assert.equal(dry.applied, 2, JSON.stringify(dry.outcomes));
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM images WHERE path LIKE '%/BE-B1_old.svg' OR path LIKE '%/BE-B1ter.svg'").get().n, 0, 'a dry run changes nothing');
+    const r = applyMapping(db, config, file);
+    assert.deepEqual([r.applied, r.pictures, r.units, r.skipped], [2, 1, 1, 1]);
+    assert.match(r.outcomes.p4, /no sign has the code be:NOPE/);
+    assert.equal(r.outcomes.p2, undefined, 'pending items are left alone');
+    assert.equal(db.prepare('SELECT code FROM images WHERE path=?').get(rel('BE-B1_old.svg')).code, anchor);
+    const after = db.prepare("SELECT version FROM signs WHERE reference=?").get(ref);
+    assert.equal(after.version, before + 1);
+    const holder = db.prepare('SELECT reference, jurisdiction FROM sign_codes WHERE code=?');
+    assert.deepEqual(holder.get('be:B1ter'), holder.get(anchor), 'a variant of the Belgian sign there');
+    // run twice: nothing new
+    const again = applyMapping(db, config, file);
+    assert.equal(again.units, 0);
+    assert.equal(db.prepare("SELECT version FROM signs WHERE reference=?").get(ref).version, before + 1);
   });
 });

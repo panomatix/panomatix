@@ -166,6 +166,14 @@ entities…) is replaced by Commons' own PNG rendering of it.
   link is retried after `PANOMATIX_IMAGE_FETCH_RETRY_DAYS` (30) days. Only `upload.wikimedia.org` is ever
   contacted. Commons pictures keep their licence (mostly public domain for road signs): the link stays in the data.
 
+## Pictures without a national sign (validated by hand)
+
+Pictures of `road_sign_images/` that no national sign uses are proposed a batch at a time on a computer
+(`tools/mapping/propose.py`), checked one by one in a local page (`tools/mapping/review.py`), then only the
+validated ones are imported, when you decide: `npm run push-mapping [-- --dry-run]` (on the server:
+`node server/cli.js apply-mapping <proposals.json> [--dry-run]`). See `tools/mapping/README.md`. A picture added
+this way, uploaded or taken from a link stays attached to its code (`images` table); a code may have several.
+
 ## Backups
 
 Two kinds of backups, both in `backups/` on the server:
