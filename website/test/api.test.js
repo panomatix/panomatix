@@ -429,6 +429,22 @@ describe('images and static files', () => {
     all = r.data.all;
     assert.ok(all.every((x) => !x.hidden));
   });
+  test('a picture transferred to another code: hidden for the first, the main one of the second', async () => {
+    const c = new Client();
+    assert.equal((await c.req('POST', '/api/v1/auth/login', { email: 'erin@example.org', password: 'erin long password' })).status, 200);
+    const original = 'be_belgium/b_priority_signs/vienna/BE-B1.svg';
+    assert.equal((await new Client().req('POST', '/api/v1/images/transfer', { path: original, from: 'be:B1', to: 'at:23' })).status, 401);
+    assert.equal((await c.req('POST', '/api/v1/images/transfer', { path: original, from: 'be:B1', to: 'zz:none' })).status, 404);
+    assert.equal((await c.req('POST', '/api/v1/images/transfer', { path: 'be_belgium/elsewhere.svg', from: 'be:B1', to: 'at:23' })).status, 404);
+    const r = await c.req('POST', '/api/v1/images/transfer', { path: original, from: 'be:B1', to: 'at:23' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.ok(r.data.from.all.find((x) => x.path === original).hidden);
+    assert.match(r.data.to.images[0], /BE-B1\.svg$/);
+    assert.match((await new Client().req('GET', '/api/v1/images?code=at%3A23')).data.images[0], /BE-B1\.svg$/);
+    // back as it was, for the next tests
+    await c.req('POST', '/api/v1/images/choice', { code: 'be:B1', path: original, action: 'show' });
+    await c.req('POST', '/api/v1/images/choice', { code: 'at:23', path: original, action: 'hide' });
+  });
   test('a picture named exactly after the code wins over a code that only differs by its dots', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pmx-img-'));
     fs.mkdirSync(path.join(dir, 'ru_russia', 'a'), { recursive: true });
@@ -1242,6 +1258,11 @@ describe('reorganising the national signs of a category', () => {
     const m = new Client();
     await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
     db.exec('DELETE FROM rate_events');
+    // a design drawn by the Convention stays, even for a moderator
+    const v = (await m.req('GET', '/api/v1/signs/VIENNA%3AB-01.1')).data;
+    const gone = await m.req('DELETE', '/api/v1/signs/VIENNA%3AB-01.1/designs/0', { version: v.version, national: 'delete' });
+    assert.equal(gone.status, 403, JSON.stringify(gone.data));
+    assert.equal(gone.data.error.code, 'official_design');
     const r = (await m.req('GET', '/api/v1/signs/OTHER%3AH9811/reorganize-analysis')).data.items;
     assert.equal(r.length, 1, JSON.stringify(r));
     assert.equal(r[0].to.reference, 'OTHER:H9812');

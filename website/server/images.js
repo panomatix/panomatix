@@ -81,6 +81,7 @@ export class ImageIndex {
     this.loose = new Map();
     this.choices ??= new Map(); // code -> {hidden: Set of paths, main: path | null}
     this.attached ??= new Map(); // code -> paths filed for it
+    this.chosen ??= new Map(); // code -> paths made its main picture (see choose)
     this.countryDirs = new Map();
     this.byFile = new Map();
     this.aliases = new Map();
@@ -115,7 +116,7 @@ export class ImageIndex {
     const own = this.attached.get(nationalCode) ?? new Set();
     // a picture added to a code joins those it already had under another name, it does not replace them
     if (found.every((p) => own.has(p))) found = [...new Set([...(this.aliases.get(nationalCode) ?? []), ...found])];
-    found = [...new Set([...found, ...own])];
+    found = [...new Set([...found, ...own, ...[...(this.chosen.get(nationalCode) ?? [])].filter((p) => fs.existsSync(path.join(this.root, p)))])];
     if (!found.length && this.stackParts(nationalCode)) found = [`${STACK_DIR}/${nationalCode}.svg`];
     const c = this.choices.get(nationalCode);
     if (c?.main && found.includes(c.main)) found = [c.main, ...found.filter((p) => p !== c.main)];
@@ -132,11 +133,17 @@ export class ImageIndex {
     const c = this.choices.get(code) ?? this.choices.set(code, { hidden: new Set(), main: null }).get(code);
     if (action === 'hide') { c.hidden.add(rel); if (c.main === rel) c.main = null; }
     else if (action === 'show') c.hidden.delete(rel);
-    else if (action === 'main') { c.main = rel; c.hidden.delete(rel); }
+    else if (action === 'main') {
+      c.main = rel;
+      c.hidden.delete(rel);
+      // made the main picture of a code: it is one of its pictures from then on (a picture transferred to it)
+      (this.chosen.get(code) ?? this.chosen.set(code, new Set()).get(code)).add(rel);
+    }
   }
 
   loadChoices(db) {
     this.choices = new Map();
+    this.chosen = new Map();
     for (const row of db.prepare('SELECT code, path, action FROM image_choices ORDER BY id').iterate()) this.choose(row);
   }
 
@@ -300,6 +307,32 @@ export function registerImageRoutes(router) {
     ctx.db.prepare('INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,?,?,?)').run(code, rel, row.action, user.id, now());
     ctx.images.choose(row);
     send(ctx, 200, { code, images: ctx.images.lookup(code).map(mediaUrl), all: ctx.images.lookupAll(code).map((x) => ({ ...x, url: mediaUrl(x.path) })) });
+  });
+
+  // {path, from, to}: a picture of the code `from` goes to the code `to` (of any design or sign): hidden for `from`,
+  // the main picture of `to`. Two choices (image_choices), so the history and the backups carry it.
+  router.add('POST', '/api/v1/images/transfer', async (ctx) => {
+    const user = requireUser(ctx);
+    rateLimit(ctx.db, `image-choice:${user.id}`, 600, 3600);
+    const body = await readJson(ctx);
+    const from = String(body?.from ?? '');
+    const to = String(body?.to ?? '');
+    const rel = String(body?.path ?? '');
+    if (!CODE_RE.test(from) || !CODE_RE.test(to)) throw new ApiError(400, 'invalid_code', 'Give national codes such as fr:B14.');
+    if (from === to) throw new ApiError(400, 'same_code', 'Choose another code.');
+    if (!ctx.images.lookupAll(from).some((x) => x.path === rel)) throw new ApiError(404, 'unknown_image', 'This picture is not one of the code.');
+    const target = ctx.db.prepare('SELECT s.reference FROM sign_codes c JOIN signs s ON s.reference = c.reference WHERE c.code=? AND s.deleted=0 LIMIT 1').get(to);
+    if (!target) throw new ApiError(404, 'unknown_code', 'No sign in the database uses this national code.');
+    const ts = now();
+    const insert = ctx.db.prepare('INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,?,?,?)');
+    insert.run(from, rel, 'hide', user.id, ts);
+    insert.run(to, rel, 'main', user.id, ts);
+    ctx.images.choose({ code: from, path: rel, action: 'hide' });
+    ctx.images.choose({ code: to, path: rel, action: 'main' });
+    send(ctx, 200, {
+      from: { code: from, images: ctx.images.lookup(from).map(mediaUrl), all: ctx.images.lookupAll(from).map((x) => ({ ...x, url: mediaUrl(x.path) })) },
+      to: { code: to, reference: target.reference, images: ctx.images.lookup(to).map(mediaUrl) },
+    });
   });
 
   // multipart/form-data: file + code (e.g. fr:B14). The image is filed next to the sign that owns the code.

@@ -372,6 +372,14 @@ function mayChange(ctx, user, row, entry, i, what) {
   }
 }
 
+/** A design drawn by the Vienna Convention stays on its sign, for everybody: it is never removed, merged into
+ *  another design or moved to another sign (its national signs can still move, one by one or all together). */
+function keepOfficial(ctx, row, entry, i, what) {
+  if (isConvention(row.reference) && isOfficialDesign(ctx, row.reference, entry, i)) {
+    throw new ApiError(403, 'official_design', `A design drawn by the Vienna Convention cannot be ${what}; move its national signs instead.`);
+  }
+}
+
 /** Every national sign of design `src` joins design `dst` (a country already there: one national sign keeping
  *  everything of both, see mergeNational); legacy references, versions, notes and Wikidata ID too. */
 function absorbDesign(dst, src, { versions = true } = {}) {
@@ -465,6 +473,7 @@ export function registerDesignRoutes(router) {
       const src = Number.isInteger(index) ? designs[index] : null;
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       mayChange(ctx, user, row, entry, index, 'moved');
+      keepOfficial(ctx, row, entry, index, 'moved');
       const no = designNumbers(ctx, row.reference, entry);
       // the design as it is, without the Convention versions: the target sign does not draw it
       const moving = { ...structuredClone(src), versions: [] };
@@ -549,6 +558,7 @@ export function registerDesignRoutes(router) {
       if (!src) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       if (!dst) throw new ApiError(400, 'unknown_design', `${row.reference} has no design ${Number(into) + 1}.`);
       mayChange(ctx, user, row, entry, index, 'merged');
+      keepOfficial(ctx, row, entry, index, 'merged');
       const no = designNumbers(ctx, row.reference, entry);
       const { added, merged } = absorbDesign(dst, src);
       designs.splice(index, 1);
@@ -581,6 +591,7 @@ export function registerDesignRoutes(router) {
       const d = Number.isInteger(index) ? designs[index] : null;
       if (!d) throw new ApiError(404, 'unknown_location', `${row.reference} has no design ${index + 1}.`);
       mayChange(ctx, user, row, entry, index, 'removed');
+      keepOfficial(ctx, row, entry, index, 'removed');
       const no = designNumbers(ctx, row.reference, entry);
       const units = Object.entries(d.jurisdictions ?? {});
       let where = '';

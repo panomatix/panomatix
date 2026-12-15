@@ -281,10 +281,15 @@ export async function openMoveDialog(reference, loc, jurKey, { onMoved, variant 
     } catch (err) { other.replaceChildren(h('p.small.error', {}, err.message)); }
   };
   search.addEventListener('change', showOther);
+  // a national sign with several codes: one of them can move alone
+  const allCodes = [...new Set(Object.values(view.data.languages ?? {}).flatMap((l) => l.codes ?? []))];
+  const onlyOne = !variant && allCodes.length > 1 ? h('p.small', {}, t('Or move only one variant:'), ' ',
+    allCodes.map((c) => h('button.btn.small', { type: 'button', onclick: () => { close(); openMoveDialog(reference, loc, jurKey, { onMoved, variant: c }).catch((err) => toast(err.message, 'error')); } }, c))) : null;
   const { close } = modal('dialog.wide', t('Move {code}', { code }),
     h('p.muted', {}, variant
       ? t('Only {code} moves; the other variants of {country} stay here.', { code: variant, country: pretty(jurKey) })
       : t('Choose where {country}’s national sign belongs. Its codes, texts and panels move with it.', { country: pretty(jurKey) })),
+    onlyOne,
     h('h4', {}, t('In this sign')), grid(reference, view.locations, true),
     h('h4', {}, t('In another sign')), h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: showOther }, t('Show'))), other,
     h('div.modal-foot', {}, comment));
@@ -623,12 +628,63 @@ export function matchCode(name, codes) {
   return ends.length && (ends.length === 1 || ends[0][1].length > ends[1][1].length) ? ends[0][0] : null;
 }
 
+/** Transfer one picture of `code` to another national code: of this sign (any design) or of another sign,
+ *  picked among its national signs; the picture becomes the main one of that code and is hidden here. */
+export function openImageTransferDialog({ code, path, url, reference, onDone }) {
+  const list = h('div.transfer-list');
+  const send = async (to) => {
+    if (!(await confirmDialog(t('Transfer this image from {from} to {to}?', { from: code, to })))) return;
+    try {
+      const r = await post('/api/v1/images/transfer', { path, from: code, to });
+      toast(t('Image transferred to {to} ({ref}).', { to, ref: r.to.reference }));
+      close();
+      onDone?.(r);
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const show = async (ref) => {
+    list.replaceChildren(h('p.small.muted', {}, t('Loading…')));
+    try {
+      const s = await get(signPath(ref));
+      const designs = s.data.officialSign?.designs ?? [];
+      const order = s.design_order ?? designs.map((_, i) => i);
+      const places = [
+        ...order.map((i, n) => ({ label: `${t('Design {n}', { n: n + 1 })} — ${lookText(designs[i])}`, c: designs[i] })),
+        ...(s.data.relatedSigns ?? []).map((c) => ({ label: `${t('Related sign')} · ${displayName(c.name) || c.reference || ''}`, c })),
+      ].filter((p) => Object.keys(p.c.jurisdictions ?? {}).length);
+      list.replaceChildren(h('p.small', {}, h('a', { href: signHref(ref), target: '_blank' }, h('code.ref', {}, ref)), ' — ', displayName(s.data.name)),
+        ...places.map((p) => h('section.merge-group', {}, h('strong.small', {}, p.label),
+          h('div.transfer-codes', {}, Object.entries(p.c.jurisdictions).sort((a, b) => pretty(a[0]).localeCompare(pretty(b[0])))
+            .flatMap(([, j]) => [...new Set(Object.values(j.languages ?? {}).flatMap((l) => l.codes ?? []))].map((c) => [j, c]))
+            .filter(([, c]) => c !== code)
+            .map(([j, c]) => h('button.btn.small', { type: 'button', onclick: () => send(c) }, flag(j.countryCode), ' ', c))))));
+    } catch (err) { list.replaceChildren(h('p.small.error', {}, err.message)); }
+  };
+  const search = h('input', { type: 'search', list: 'pmx-transfer-signs', placeholder: t('Reference or name, e.g. VIENNA:C-14.1'), autocomplete: 'off', value: reference ?? '' });
+  const dl = h('datalist', { id: 'pmx-transfer-signs' });
+  search.addEventListener('input', debounce(async () => {
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    try {
+      const r = await get(`/api/v1/signs?q=${encodeURIComponent(q)}&per_page=15`);
+      dl.replaceChildren(...r.items.map((it) => h('option', { value: it.reference }, displayName(it.name))));
+    } catch { /* best effort */ }
+  }, 250));
+  search.addEventListener('change', () => search.value.trim() && show(search.value.trim()));
+  const direct = h('input', { type: 'text', placeholder: t('or a national code, e.g. fr:B14'), autocomplete: 'off' });
+  const { close } = modal('dialog.wide', t('Transfer an image'),
+    h('div.row', {}, h('img.transfer-img', { src: url, alt: code }), h('p.muted', {}, t('The image leaves {code} (hidden there, it can be shown again) and becomes the image of the code you choose.', { code }))),
+    h('div.row', {}, search, dl, h('button.btn', { type: 'button', onclick: () => search.value.trim() && show(search.value.trim()) }, t('Show'))),
+    list,
+    h('div.row.modal-foot', {}, direct, h('button.btn', { type: 'button', onclick: () => direct.value.trim() && send(direct.value.trim()) }, t('Transfer'))));
+  if (reference) show(reference);
+}
+
 /** One place for the pictures of a national sign: a row per code, its pictures as small thumbnails.
  *  ★ marks the picture shown everywhere (click another one's ★ to show it instead), the eye hides a wrong
  *  one (it stays on the server; "hidden" shows them again). Each picture is listed once, under the code
  *  its file is named after: a code like fr:B14 also finds fr:B14_110's picture, which goes under fr:B14_110.
  *  "+" adds a file or a Wikipedia link; files dropped anywhere go to the code their name contains. */
-function imagesSection(codes, { savedCodes, images, pendingUploads, takeFiles, redraw }) {
+function imagesSection(codes, { savedCodes, images, pendingUploads, takeFiles, redraw, reference }) {
   if (!codes.length) return null;
   const fileOf = (p) => p.split('/').pop();
   const ownerOf = (p) => matchCode(fileOf(p), codes);
@@ -659,6 +715,8 @@ function imagesSection(codes, { savedCodes, images, pendingUploads, takeFiles, r
             ? h('button.ims-btn', { type: 'button', title: t('Show this image again'), onclick: () => act(x, 'show') }, icon('eye'))
             : [
               h('button.ims-btn.star', { type: 'button', 'aria-pressed': String(x === main), title: x === main ? t('Shown everywhere') : t('Show this image everywhere'), disabled: x === main, onclick: () => act(x, 'main') }, x === main ? '★' : '☆'),
+              h('button.ims-btn', { type: 'button', title: t('Transfer this image to another code (another design or sign)'),
+                onclick: () => openImageTransferDialog({ code, path: x.path, url: x.url, reference, onDone: (r) => { images[code] = r.from.images; draw(r.from.all); redraw(); } }) }, icon('move')),
               h('button.ims-btn', { type: 'button', title: t('Hide this image (wrong picture)'), onclick: () => act(x, 'hide') }, icon('close')),
             ]));
       strip.replaceChildren(...[
@@ -713,6 +771,142 @@ function imagesSection(codes, { savedCodes, images, pendingUploads, takeFiles, r
   codes.map(row));
 }
 
+/** The pictures of a national sign as one ordered list of cards, each named after the code it shows (two cards
+ *  may share a code). The first card is the main code; the codes of the national sign follow the names and their
+ *  order when it is saved (see imageOps). A card can have no picture yet, or a file waiting for the save. */
+async function loadCards(codes, images) {
+  const all = await Promise.all(codes.map((c) => get(`/api/v1/images?code=${encodeURIComponent(c)}&all=1`).then((r) => r.all ?? []).catch(() => [])));
+  const fileOf = (p) => p.split('/').pop();
+  const seen = new Set();
+  const cards = [];
+  const hidden = [];
+  codes.forEach((code, k) => {
+    // a picture is listed once, under the code its file is named after
+    const mine = all[k].filter((x) => { const o = matchCode(fileOf(x.path), codes); return (!o || o === code) && !seen.has(x.path); });
+    mine.forEach((x) => seen.add(x.path));
+    const shown = mine.filter((x) => !x.hidden);
+    if (!shown.length) cards.push({ code, orig: code, path: null, url: images[code]?.[0] ?? null });
+    for (const x of shown) cards.push({ code, orig: code, path: x.path, url: x.url, wasMain: x === shown[0] });
+    for (const x of mine.filter((y) => y.hidden)) hidden.push({ code, path: x.path, url: x.url });
+  });
+  return { cards, hidden, removed: [] };
+}
+
+/** The changes of the pictures to send once the national sign is saved: uploads, transfers to a renamed code,
+ *  hidden ones, and the main picture of each code (its first card). */
+async function imageOps(cards, removed) {
+  const errors = [];
+  const run = async (label, fn) => { try { await fn(); } catch (err) { errors.push(`${label}: ${err.message}`); } };
+  for (const c of removed) if (c.path) await run(c.orig, () => post('/api/v1/images/choice', { code: c.orig, path: c.path, action: 'hide' }));
+  const firstOf = new Map();
+  for (const c of cards) {
+    if (c.file) {
+      const fd = new FormData();
+      fd.append('code', c.code);
+      fd.append('file', c.file);
+      await run(c.code, async () => { const r = await api('POST', '/api/v1/images', fd, { form: true }); c.path = r.path; c.orig = c.code; c.file = null; });
+    } else if (c.path && c.code !== c.orig) {
+      await run(c.code, async () => { await post('/api/v1/images/transfer', { path: c.path, from: c.orig, to: c.code }); c.orig = c.code; });
+    }
+    if (c.path && !firstOf.has(c.code)) firstOf.set(c.code, c);
+  }
+  for (const [code, c] of firstOf) if (!c.wasMain) await run(code, () => post('/api/v1/images/choice', { code, path: c.path, action: 'main' }));
+  return errors;
+}
+
+/** The list of cards, drawn in the editor. */
+function cardsEditor(st, { prefix, onChange, reference, languages }) {
+  const box = h('div.cards-box');
+  const nameOf = (file) => {
+    // "HU-F-004.svg" -> "F-004": the file name without its extension and its country prefix
+    const base = file.name.replace(/\.[a-z0-9]+$/i, '');
+    const known = matchCode(file.name, st.cards.map((c) => c.code).filter(Boolean));
+    if (known) return known;
+    const p = prefix();
+    const bare = base.replace(new RegExp(`^${p}[-_ ]`, 'i'), '');
+    return bare ? `${p}:${bare}` : '';
+  };
+  const add = (files) => {
+    for (const file of [...(files ?? [])]) st.cards.push({ code: nameOf(file), orig: null, path: null, file, url: URL.createObjectURL(file), lang: st.perCode ? languages()[0] ?? 'en' : undefined });
+    draw();
+    onChange();
+  };
+  const langInput = (c) => (st.perCode ? h('input.mono.card-lang', {
+    type: 'text', value: c.lang ?? '', list: 'pmx-card-langs', placeholder: 'en', 'aria-label': t('Language of this code'), title: t('Language of this code'),
+    onchange: (e) => { c.lang = e.target.value.trim().toLowerCase() || null; draw(); onChange(); },
+  }) : null);
+  const draw = () => {
+    const codes = [...new Set(st.cards.map((c) => c.code).filter(Boolean))];
+    const rows = st.cards.map((c, i) => {
+      const suffix = c.code.includes(':') ? c.code.slice(c.code.indexOf(':') + 1) : c.code;
+      const input = h('input.mono', { type: 'text', value: suffix, placeholder: 'B14', 'aria-label': t('Code shown by this image') });
+      input.addEventListener('change', () => {
+        const raw = input.value.trim();
+        c.code = raw === '' ? '' : raw.includes(':') ? raw : `${prefix()}:${raw}`;
+        draw();
+        onChange();
+      });
+      const swap = (d) => { [st.cards[i], st.cards[i + d]] = [st.cards[i + d], st.cards[i]]; draw(); onChange(); };
+      const pick = h('input', { type: 'file', accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,image/*', class: 'visually-hidden' });
+      pick.addEventListener('change', () => { const f = pick.files?.[0]; if (f) { c.file = f; c.url = URL.createObjectURL(f); draw(); onChange(); } });
+      const same = st.cards.filter((x) => x.code === c.code).length;
+      return h('div.card-row', {
+        draggable: 'true',
+        ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(i)); },
+        ondragover: (e) => e.preventDefault(),
+        ondrop: (e) => {
+          e.preventDefault();
+          if (e.dataTransfer.files?.length) { add(e.dataTransfer.files); return; }
+          const from = Number(e.dataTransfer.getData('text/plain'));
+          if (Number.isInteger(from) && from !== i) { const [m] = st.cards.splice(from, 1); st.cards.splice(i, 0, m); draw(); onChange(); }
+        },
+      },
+      h('span.card-handle', { title: t('Drag to change the order') }, '⋮⋮'),
+      c.url ? h('a', { href: c.url, target: '_blank', rel: 'noopener' }, h('img.card-img', { src: c.url, alt: c.code }))
+        : h('label.card-img.card-empty', { title: t('Add an image for this code') }, '＋', pick),
+      h('div.card-name', {},
+        h('div.row.card-code', {}, h('div.prefixed', {}, h('span.prefix', {}, `${prefix()}:`), input), langInput(c)),
+        h('span.small.muted', {},
+          i === 0 ? h('span.badge.ok', {}, t('main code')) : codes.indexOf(c.code) > 0 && st.cards.findIndex((x) => x.code === c.code) === i ? t('variant') : null,
+          same > 1 ? ` ${t('{n} images for this code', { n: same })}` : '',
+          c.file ? ` ${t('uploaded on save')}` : '',
+          c.orig && c.code !== c.orig ? ` ${t('was {code}', { code: c.orig })}` : '')),
+      h('div.card-actions', {},
+        h('button.btn.small', { type: 'button', disabled: i === 0, 'aria-label': t('Up'), onclick: () => swap(-1) }, '↑'),
+        h('button.btn.small', { type: 'button', disabled: i === st.cards.length - 1, 'aria-label': t('Down'), onclick: () => swap(1) }, '↓'),
+        c.path && c.orig ? h('button.btn.small', { type: 'button', title: t('Transfer this image to another code (another design or sign)'),
+          onclick: () => openImageTransferDialog({ code: c.orig, path: c.path, url: c.url, reference, onDone: () => { st.cards.splice(i, 1, ...(st.cards.some((x, k) => k !== i && x.code === c.code) ? [] : [{ code: c.code, orig: c.code, path: null, url: null }])); draw(); onChange(); } }) }, icon('move')) : null,
+        h('button.btn.small.danger', { type: 'button', title: t('Remove this image (it is hidden, it can be shown again)'), disabled: st.cards.length === 1,
+          onclick: () => { st.removed.push(...st.cards.splice(i, 1)); draw(); onChange(); } }, icon('trash'))));
+    });
+    const input = h('input', { type: 'file', multiple: true, accept: '.svg,.png,.jpg,.jpeg,.gif,.webp,image/*', class: 'visually-hidden' });
+    input.addEventListener('change', () => add(input.files));
+    box.replaceChildren(...[
+      h('p.small.muted', {}, t('Each image is named after the code it shows; the first one is the main code. Two images can show the same code. Drag or use the arrows to change the order: the codes follow when you save.')),
+      h('label.check.small', {}, h('input', { type: 'checkbox', checked: st.perCode, onchange: (e) => {
+        st.perCode = e.target.checked;
+        if (st.perCode) for (const c of st.cards) c.lang ??= languages()[0] ?? 'en';
+        draw();
+        onChange();
+      } }), t('A language (with its text and description) for each code, e.g. id1: en, id2: fr')),
+      h('datalist', { id: 'pmx-card-langs' }, [...new Set([...languages(), 'en', 'fr', 'de', 'es', 'it', 'nl'])].map((l) => h('option', { value: l }))),
+      ...rows,
+      h('div.row', {},
+        h('label.btn.small', {}, icon('plus'), t('Add images'), input),
+        h('button.btn.small', { type: 'button', onclick: () => { st.cards.push({ code: '', orig: null, path: null, url: null, lang: st.perCode ? languages()[0] ?? 'en' : undefined }); draw(); onChange(); } }, t('Add a code without image'))),
+      h('p.small', {}, t('Codes after saving:'), ' ', codes.length ? codes.map((c, k) => h('code', {}, k ? `, ${c}` : c)) : '—'),
+      st.hidden.length ? h('details.small', {}, h('summary', {}, t('{n} hidden', { n: st.hidden.length })),
+        h('div.row', {}, st.hidden.map((x) => h('button.btn.small', { type: 'button', title: t('Show this image again'), onclick: async () => {
+          try { await post('/api/v1/images/choice', { code: x.code, path: x.path, action: 'show' }); st.hidden.splice(st.hidden.indexOf(x), 1); st.cards.push({ code: x.code, orig: x.code, path: x.path, url: x.url }); draw(); } catch (err) { toast(err.message, 'error'); }
+        } }, h('img.card-mini', { src: x.url, alt: '' }), ' ', x.code)))) : null,
+    ].filter(Boolean));
+  };
+  box.addEventListener('dragover', (e) => e.preventDefault());
+  box.addEventListener('drop', (e) => { if (e.target === box && e.dataTransfer.files?.length) { e.preventDefault(); add(e.dataTransfer.files); } });
+  draw();
+  return box;
+}
+
 export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryCode } = {}) {
   const [view, voc] = await Promise.all([get(unitPath(reference, loc, jurKey)), vocab()]);
   void voc;
@@ -729,6 +923,12 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
   const images = view.images;
   const pendingUploads = new Map(); // code -> File, uploaded once the code exists
   const savedCodes = new Set(view.exists ? codesOf(view.data) : []);
+  // the images as named cards (codes shared by every language: the usual case)
+  const cardState = await loadCards(codesOf(view.data), images);
+  if (!cardState.cards.length) cardState.cards.push({ code: '', orig: null, path: null, url: null });
+  // codes that differ by language: each card says its language
+  cardState.perCode = !sharedCodes(view.data.languages ?? {});
+  if (cardState.perCode) for (const c of cardState.cards) c.lang = Object.entries(view.data.languages ?? {}).find(([, l]) => l.codes?.includes(c.code))?.[0] ?? null;
   const path = `${loc.startsWith('d') ? `$.officialSign.designs[${loc.slice(1)}]` : `$.relatedSigns[${loc.slice(1)}]`}.jurisdictions.${jurKey}`;
   const prefix = () => (mainCode(state.data) ? mainCode(state.data).split(':')[0] : (state.data.countryCode || sugg.country_code || '').split('-')[0]);
 
@@ -836,7 +1036,7 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
         h('div.grid2', {},
           field('Country code', text(d, 'countryCode', { path, mono: true, onchange: () => state.recheckPanels?.() })),
           field('Left-hand traffic variant', bool(d, 'leftHandTrafficVariant', { path, optional: true }))),
-        h('label.check', {}, h('input', { type: 'checkbox', checked: !shared, onchange: (e) => { state.perLanguage = e.target.checked; redraw(); } }), t('Different codes for each language')),
+
         shared ? field('Languages', mapEditor(langs, {
           path: sub(path, 'languages'), inline: true, addLabel: 'Add a language', keyPlaceholder: 'Language code', keyPattern: LANG_KEY,
           suggestions: sugg.languages,
@@ -871,7 +1071,42 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
             renderItem: (s, i, p) => h('div.grid2', {}, field('File', text(s, 'file', { path: p })), field('URL', text(s, 'url', { path: p, nullable: true }))),
           })
           : h('button.btn.small', { type: 'button', onclick: () => { d.sources = []; r3(); } }, `+ ${t('Add a source')}`)))));
-    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), imagesSection(allCodes, { savedCodes, images, pendingUploads, takeFiles, redraw }), more];
+    {
+      // the codes follow the cards: names in their order, the first one the main code; with a language per code,
+      // each language gets its codes (the first one its main code), in the order of the cards
+      const textsBox = h('div.stack');
+      const drawTexts = () => textsBox.replaceChildren(...Object.entries(langs).map(([lk, l]) => h('div.lang-texts', {},
+        h('h6', {}, lk, cardState.perCode ? h('span.small.muted', {}, ` — ${l.codes.join(', ')}`) : null),
+        h('div.grid2', {},
+          field(t('Text on the sign ({lang})', { lang: lk }), text(l, 'text', { path: sub(sub(path, 'languages'), lk), nullable: true, placeholder: 'Official name or wording' })),
+          field(t('Description ({lang})', { lang: lk }), text(l, 'description', { path: sub(sub(path, 'languages'), lk), nullable: true, placeholder: t('Description (optional)') }))))));
+      const sync = () => {
+        const named = cardState.cards.filter((c) => c.code);
+        const names = [...new Set(named.map((c) => c.code))];
+        const main = names[0] ?? '';
+        const oldOsm = osmFor(mainCode(d));
+        if (!cardState.perCode) {
+          for (const l of Object.values(langs)) { l.code = main; l.codes = names; }
+        } else {
+          const by = new Map();
+          for (const c of named) {
+            const lk = c.lang || Object.keys(langs)[0] || 'en';
+            if (!by.has(lk)) by.set(lk, []);
+            if (!by.get(lk).includes(c.code)) by.get(lk).push(c.code);
+          }
+          const old = { ...langs };
+          for (const k of Object.keys(langs)) delete langs[k];
+          // the language of the main code first: it gives the main code of the national sign
+          for (const [lk, cs] of by) langs[lk] = { code: cs[0], codes: cs, text: old[lk]?.text ?? null, description: old[lk]?.description ?? null };
+        }
+        const ts = d.osm.traffic_sign;
+        if (main && (ts.length === 0 || (ts.length === 1 && ts[0] === oldOsm))) d.osm.traffic_sign = [osmFor(main)];
+        drawTexts();
+      };
+      drawTexts();
+      return [h('h5', {}, t('Images and codes')), cardsEditor(cardState, { prefix, onChange: sync, reference, languages: () => Object.keys(langs) }), textsBox, more];
+    }
+    return [h('div.variant-main', {}, drop, h('div.stack', {}, codeBlock, texts)), imagesSection(allCodes, { savedCodes, images, pendingUploads, takeFiles, redraw, reference }), more];
   }, 'section', { class: 'variant' });
 
   const signImg = () => images[mainCode(state.data)]?.[0] ?? here?.image ?? null;
@@ -891,7 +1126,7 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
     },
   }, t('Remove')) : null;
 
-  const dirty = () => JSON.stringify(state.data) !== baseline || pendingUploads.size > 0;
+  const dirty = () => JSON.stringify(state.data) !== baseline || pendingUploads.size > 0 || Boolean(cardState && (cardState.removed.length || cardState.cards.some((c) => c.file || (c.orig && c.code !== c.orig))));
   const dlg = h('dialog.drawer', { 'aria-label': `${pretty(jurKey)} — ${reference}` },
     h('header.drawer-head', {},
       h('div', {},
@@ -931,6 +1166,10 @@ export async function openUnitEditor(reference, loc, jurKey, { onSaved, countryC
         try { await api('POST', '/api/v1/images', fd, { form: true }); } catch (err) { toast(`${code}: ${err.message}`, 'error'); }
       }
       pendingUploads.clear();
+      if (cardState) {
+        const errors = await imageOps(cardState.cards.filter((c) => c.code), cardState.removed);
+        for (const e of errors) toast(e, 'error');
+      }
       toast(t('Saved.'));
       await close(true);
       onSaved?.(r);

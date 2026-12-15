@@ -494,12 +494,15 @@ function designPanel(ctx, d, i) {
           mayChange ? menu(t('Actions on this design'), [
             h('button', { type: 'button', role: 'menuitem', onclick: () => openEditDesignDialog(ctx.sign, i, ctx.voc) },
               icon('edit'), h('span', {}, h('strong', {}, t('Edit the design')), h('small', {}, t('Change its shape or colours')))),
+            // a design drawn by the Vienna Convention stays: only its look can be corrected
+            ...(ctx.ref.startsWith('VIENNA') && !isUnofficial(ctx.sign, i) ? [] : [
             h('button', { type: 'button', role: 'menuitem', onclick: () => openMergeDesignDialog(ctx.sign, i, { imageOf: firstImage }) },
               icon('merge'), h('span', {}, h('strong', {}, t('Merge with another design')), h('small', {}, t('Its countries join that design, then it is removed')))),
             h('button', { type: 'button', role: 'menuitem', onclick: () => openMoveDesignDialog(ctx.sign, i, ctx.voc, { imageOf: firstImage }) },
               icon('move'), h('span', {}, h('strong', {}, t('Move to another sign')), h('small', {}, t('With all its countries')))),
             h('button.danger', { type: 'button', role: 'menuitem', onclick: () => openDeleteDesignDialog(ctx.sign, i) },
               icon('trash'), h('span', {}, h('strong', {}, t('Delete the design')), h('small', {}, t('Its countries can move elsewhere first')))),
+            ]),
           ]) : null),
         d.notes?.length ? h('ul.notes', {}, d.notes.map((n) => h('li', {}, n))) : null)),
     tilesGrid(ctx, `d${i}`, t('Design {n}', { n: designNo(ctx.sign, i) }), d.jurisdictions, d),

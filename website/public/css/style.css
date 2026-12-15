@@ -965,3 +965,19 @@ label.rv-sign:has(input:not(:checked)) { opacity: .45; }
 .graft-card { grid-column: 1 / -1; }
 .graft-list { max-height: none; overflow: visible; }
 .graft-design { display: flex; align-items: center; gap: 6px; } .graft-design img { width: 40px; height: 40px; object-fit: contain; }
+.transfer-img { width: 72px; height: 72px; object-fit: contain; flex: none; }
+.transfer-codes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.transfer-list { max-height: 55vh; overflow: auto; }
+.cards-box { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.card-row { display: grid; grid-template-columns: 18px 72px 1fr auto; align-items: center; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.card-row:first-of-type { border-color: var(--un-blue); }
+.card-handle { cursor: grab; color: var(--muted, #888); user-select: none; }
+.card-img { width: 72px; height: 72px; object-fit: contain; display: grid; place-items: center; }
+.card-empty { border: 1px dashed var(--line); border-radius: var(--radius); cursor: pointer; font-size: 22px; color: var(--muted, #888); }
+.card-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.card-actions { display: flex; gap: 4px; }
+.card-mini { width: 24px; height: 24px; object-fit: contain; vertical-align: middle; }
+.card-code { gap: 6px; flex-wrap: nowrap; }
+.card-code .prefixed { flex: 1; min-width: 0; }
+.card-lang { width: 64px; flex: none; }
+.lang-texts h6 { margin: 6px 0 2px; text-transform: none; }
