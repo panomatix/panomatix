@@ -981,3 +981,5 @@ label.rv-sign:has(input:not(:checked)) { opacity: .45; }
 .card-code .prefixed { flex: 1; min-width: 0; }
 .card-lang { width: 64px; flex: none; }
 .lang-texts h6 { margin: 6px 0 2px; text-transform: none; }
+.category-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: .5rem; margin: 1rem 0; }
+.category-choices .btn { display: block; text-align: left; }

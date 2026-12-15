@@ -11,7 +11,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
 import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
-import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, emptyDesigns, openEmptyDesignsDialog, openGraftDialog, openMergeDesignDialog, openReorganizeDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
+import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, emptyDesigns, openEmptyDesignsDialog, openGraftDialog, openMergeDesignDialog, openReorganizeDialog, openMergeDialog, openMoveDesignDialog, openCategoryDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -402,6 +402,12 @@ function nearDuplicatesButton(s) {
     }, icon('layers'), t('Reorganise')));
     const empty = emptyDesigns(s);
     if (empty.length) slot.append(h('button.btn', { type: 'button', title: t('Designs no country uses'), onclick: () => openEmptyDesignsDialog(s) }, icon('trash'), t('Empty designs ({n})', { n: empty.length })));
+    if (s.data.reference.startsWith('OTHER:')) {
+      slot.append(h('button.btn', {
+        type: 'button', title: t('Filed under the wrong category? Move it to the right one'),
+        onclick: async () => openCategoryDialog(s, (await vocab()).categoryNames),
+      }, icon('layers'), t('Change category')));
+    }
     return slot;
   }
   get(`${signPath(s.data.reference)}/near-duplicates`).then(({ items }) => {

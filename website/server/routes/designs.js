@@ -695,4 +695,49 @@ export function registerDesignRoutes(router) {
     });
     send(ctx, 200, result);
   });
+
+  // Move a sign outside the Convention to another category (filed under the wrong letter): it becomes a
+  // new OTHER sign of that letter (the old reference kept as a legacy reference), the old one is deleted,
+  // the signs pointing at it follow, and both letters are renumbered. Moderators only.
+  router.add('POST', '/api/v1/signs/:ref/category', async (ctx) => {
+    const user = requireUser(ctx, 'moderator');
+    const body = await readJson(ctx);
+    const from = ctx.params.ref;
+    const letter = typeof body.category === 'string' ? body.category.replace(/^OTHER-/, '') : '';
+    if (!otherLetter(from)) throw new ApiError(400, 'not_other', 'Only a sign outside the Convention (OTHER:…) can change category.');
+    if (!CATEGORY_NAMES[letter] || !/^[A-H]$/.test(letter)) throw new ApiError(400, 'invalid_category', 'Choose a category from A to H.');
+    if (letter === otherLetter(from)) throw new ApiError(400, 'same_category', `${from} is already in category ${letter}.`);
+    if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
+    const ts = now();
+    const note = cleanComment(body.comment);
+    let result;
+    transaction(ctx.db, () => {
+      const row = loadRow(ctx, from);
+      writable(row, body.version);
+      const to = newOtherReference(ctx.db, letter);
+      const entry = JSON.parse(row.data);
+      entry.reference = to;
+      entry.category = `OTHER-${letter}`;
+      entry.legacyReferences = [...new Set([...(entry.legacyReferences ?? []), from])];
+      normalizeEntry(entry);
+      const errors = validateEntry(entry);
+      if (errors.length) throw new ApiError(422, 'validation_failed', `${to} would not match the database schema.`, { details: errors });
+      storeSign(ctx.db, entry, { version: 1, userId: user.id, ts, insert: true });
+      ctx.images.learnEntry(entry);
+      addRevision(ctx.db, { reference: to, version: 1, action: 'create', entry, comment: `${note ? `${note} — ` : ''}Category ${otherLetter(from)} → ${letter}: was ${from}`, userId: user.id, ts });
+      store(ctx, row, JSON.parse(row.data), { userId: user.id, ts, deleted: true, comment: `${note ? `${note} — ` : ''}Category ${otherLetter(from)} → ${letter}: now ${to}` });
+      // the signs pointing at it (related signs, panels…) follow
+      const swap = (v) => (v === from ? to : Array.isArray(v) ? v.map(swap) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x)])) : v);
+      for (const other of ctx.db.prepare('SELECT * FROM signs WHERE deleted=0 AND reference NOT IN (?, ?) AND data LIKE ?').all(from, to, `%"${from}"%`)) {
+        const e = JSON.parse(other.data);
+        const legacy = e.legacyReferences;
+        const moved = swap(e);
+        if (legacy) moved.legacyReferences = legacy;
+        if (JSON.stringify(moved) !== other.data) store(ctx, other, moved, { userId: user.id, ts, comment: `${from} moved to category ${letter} as ${to}` });
+      }
+      const renamed = renumberOthers(ctx.db, [otherLetter(from), letter], { userId: user.id, ts });
+      result = { reference: renamed.get(to) ?? to, from: renamed.get(from) ?? from, category: `OTHER-${letter}` };
+    });
+    send(ctx, 200, result);
+  });
 }

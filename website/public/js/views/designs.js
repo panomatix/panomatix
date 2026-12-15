@@ -854,3 +854,28 @@ export function openReorganizeDialog(sign, data) {
       h('div.gather-list.graft-list', {}, groups)] : null,
     h('div.row.end.modal-foot', {}, comment));
 }
+
+/** Moderators: move a sign outside the Convention to another category (filed under the wrong letter). */
+export function openCategoryDialog(s, categoryNames) {
+  const ref = s.data.reference;
+  const current = s.data.category.split('-').at(-1);
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Reason (optional)') });
+  let busy = false;
+  const choose = async (letter, btn) => {
+    if (busy) return;
+    busy = true;
+    btn.disabled = true;
+    try {
+      const r = await post(`${signPath(ref)}/category`, { category: letter, version: s.version, comment: comment.value });
+      close();
+      toast(t('{from} is now {to}', { from: ref, to: r.reference }));
+      navigate(signHref(r.reference));
+    } catch (err) { toast(err.message, 'error'); btn.disabled = false; busy = false; }
+  };
+  const { close } = modal('dialog.category-dialog', t('Change category'),
+    h('p.muted', {}, t('{ref} is in category {c}. Choose the right one: it gets a new number there and its old reference is kept.', { ref, c: `${current} — ${t(categoryNames[current] ?? '')}` })),
+    h('div.category-choices', {}, ...Object.keys(categoryNames).filter((c) => /^[A-H]$/.test(c)).map((c) => h('button.btn', {
+      type: 'button', disabled: c === current, onclick: (ev) => choose(c, ev.currentTarget),
+    }, h('b', {}, c), ' — ', t(categoryNames[c])))),
+    comment);
+}

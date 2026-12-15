@@ -1292,6 +1292,37 @@ describe('reorganising the national signs of a category', () => {
   });
 });
 
+describe('changing the category of an OTHER sign', () => {
+  test('moderators only; it gets a number in the new letter, the old reference is kept, pointers follow', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, category, name, related = []) => {
+      const e = { ...structuredClone(tpl), reference, category, name: { en: name }, relatedSigns: related, legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { austria: structuredClone(d0.jurisdictions.austria) } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:G9821', 'OTHER-G', 'Filed in the wrong category');
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    db.exec('DELETE FROM rate_events');
+    const s = (await m.req('GET', '/api/v1/signs/OTHER%3AG9821')).data;
+    assert.equal((await m.req('POST', '/api/v1/signs/OTHER%3AG9821/category', { version: s.version, category: 'G' })).data.error.code, 'same_category');
+    assert.equal((await m.req('POST', '/api/v1/signs/VIENNA%3AB-01.1/category', { version: 1, category: 'C' })).data.error.code, 'not_other');
+    assert.equal((await new Client().req('POST', '/api/v1/signs/OTHER%3AG9821/category', { version: s.version, category: 'C' })).status, 401);
+    const r = await m.req('POST', '/api/v1/signs/OTHER%3AG9821/category', { version: s.version, category: 'C', comment: 'inverted' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.match(r.data.reference, /^OTHER:C\d+$/);
+    const moved = (await m.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}`)).data;
+    assert.equal(moved.data.category, 'OTHER-C');
+    assert.equal(moved.data.name.en, 'Filed in the wrong category');
+    assert.ok(moved.data.legacyReferences.includes(r.data.from), 'the old one, now archived, is kept');
+    assert.ok(Object.keys(moved.data.officialSign.designs[0].jurisdictions).includes('austria'));
+    assert.equal(db.prepare('SELECT deleted FROM signs WHERE reference=?').get(r.data.from).deleted, 1);
+    db.prepare('UPDATE signs SET deleted=1 WHERE reference=?').run(r.data.reference);
+  });
+});
+
 describe('near-identical OTHER signs', () => {
   test('found by look, countries and meaning; gathered into the classified one with the lowest number', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
