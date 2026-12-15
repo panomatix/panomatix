@@ -26,7 +26,8 @@
     "apply-changeset": "node server/cli.js apply-changeset",
     "apply-gathering": "node server/cli.js apply-gathering",
     "apply-mapping": "node server/cli.js apply-mapping",
-    "push-mapping": "node scripts/push-mapping.mjs"
+    "push-mapping": "node scripts/push-mapping.mjs",
+    "meaning-vectors": "node scripts/meaning-texts.mjs | python3 scripts/embed-meanings.py"
   },
   "license": "SEE LICENSE IN ../LICENSE",
   "dependencies": {

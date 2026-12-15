@@ -4,6 +4,9 @@
 //        with, for each of its places (its designs), the design of this sign it would join: the one with the same
 //        look, a close one, or "new" (a new unofficial design with its look). Graded `sure` (same meaning, same look),
 //        `likely` or `check` (the meaning only looks alike).
+//        It also gives `merges` (designs of this sign that look like the same design: merge them with
+//        POST …/designs/{index}/merge) and `additions` (looks the Convention signs of the category use and this sign
+//        does not: add one with POST …/designs).
 //   POST /api/v1/signs/{ref}/graft {version, items: [{from, version?, assignments: [{loc, jur, design}]}], comment?}
 //        (moderators) move the national signs of each `from` into this sign, as merge does (design: an index of
 //        this sign or "new"); a sign left without any country is deleted (restorable); the OTHER signs are
@@ -14,12 +17,14 @@ import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
 import { designNumbers } from '../design-order.js';
-import { UNCLASSIFIED, isConvention, jurisdictionsOf, lookScore, meanings, mergeNational } from './designs.js';
+import { UNCLASSIFIED, designSuggestions, isConvention, isOfficialDesign, jurisdictionsOf, lookScore, meanings, mergeNational, similarDesigns } from './designs.js';
+import { textSimilarity } from '../meaning-vectors.js';
 import { firstImage, loadRow, pickLabels } from './units.js';
 
 const MIN_MEANING = 0.5; // below: nothing is said
 const LIKELY = 0.75;
 const SURE = 0.9;
+const MIN_VECTOR = 0.85; // the vectors of two texts this close: worth a look (never more: they do not tell left from right, with from without)
 const CLOSE_LOOK = 0.7; // a look this near joins the design as a suggestion
 const MAX_CANDIDATES = 60;
 const MAX_ITEMS = 30;
@@ -72,14 +77,27 @@ export function graftAnalysis(ctx, reference, entry) {
         if (score > best.score) best = { score, mine: a.text, theirs: b.text };
       }
     }
-    if (best.score < MIN_MEANING) continue;
+    let by = 'words';
+    if (best.score < MIN_MEANING) {
+      // the words say nothing: the vectors may (another language, other words); the candidate is only "to check"
+      let near = { score: 0 };
+      for (const a of mine) {
+        for (const b of meanings(e)) {
+          const v = textSimilarity(a.text, b.text);
+          if (v !== null && v > near.score) near = { score: v, mine: a.text, theirs: b.text };
+        }
+      }
+      if (near.score < MIN_VECTOR) continue;
+      best = near;
+      by = 'vectors';
+    }
     const places = plan(ctx, reference, entry, e);
     if (!places.length) continue;
     const allSame = places.every((p) => p.target.kind === 'same');
     out.push({
       reference: row.reference, version: row.version, category: row.category, name: e.name ?? {},
       countries: jurisdictionsOf(e).size, score: Math.round(best.score * 100), text: best.theirs, my_text: best.mine,
-      grade: best.score >= SURE && allSame ? 'sure' : best.score >= LIKELY ? 'likely' : 'check',
+      by, grade: by === 'vectors' ? 'check' : best.score >= SURE && allSame ? 'sure' : best.score >= LIKELY ? 'likely' : 'check',
       places, image: places[0].image,
     });
   }
@@ -87,10 +105,44 @@ export function graftAnalysis(ctx, reference, entry) {
   return out.sort((a, b) => rank[a.grade] - rank[b.grade] || b.score - a.score || b.countries - a.countries).slice(0, MAX_CANDIDATES);
 }
 
+/** Pairs of designs of this sign that most likely are one design: the same look nearly, or a national code in
+ *  common. A design the Convention draws is never merged away: it is the one the other joins. */
+export function mergeSuggestions(ctx, reference, entry) {
+  const designs = entry.officialSign?.designs ?? [];
+  const official = designs.map((_, i) => isOfficialDesign(ctx, reference, entry, i));
+  const seen = new Set();
+  const out = [];
+  designs.forEach((_, i) => {
+    for (const x of similarDesigns(ctx, reference, entry, i, { limit: 20 })) {
+      if (x.reference !== reference || x.design === i) continue;
+      const strong = x.reasons.look >= 85 || x.reasons.shared_codes.length > 0;
+      if (!strong) continue;
+      const key = [i, x.design].sort().join('-');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let from = i;
+      let into = x.design;
+      if (official[from] && !official[into]) [from, into] = [into, from]; // the official design stays
+      else if (official[from] && official[into]) continue; // two designs of the Convention: never
+      const f = similarDesigns(ctx, reference, entry, into, { limit: 20 }).find((y) => y.reference === reference && y.design === from);
+      out.push({
+        from, into, look: x.reasons.look, shared_codes: x.reasons.shared_codes,
+        designs: [from, into].map((k) => ({ design: k, number: designNumbers(ctx, reference, entry)(k), labels: pickLabels(designs[k]), countries: Object.keys(designs[k].jurisdictions ?? {}).length, image: (k === x.design ? x : f)?.image ?? null })),
+      });
+    }
+  });
+  return out.sort((a, b) => b.look - a.look).slice(0, 12);
+}
+
 export function registerGraftRoutes(router) {
   router.add('GET', '/api/v1/signs/:ref/graft-analysis', (ctx) => {
     const row = loadRow(ctx, ctx.params.ref);
-    send(ctx, 200, { items: graftAnalysis(ctx, row.reference, JSON.parse(row.data)) });
+    const entry = JSON.parse(row.data);
+    send(ctx, 200, {
+      items: graftAnalysis(ctx, row.reference, entry),
+      merges: mergeSuggestions(ctx, row.reference, entry),
+      additions: designSuggestions(ctx, entry).slice(0, 8),
+    });
   });
 
   router.add('POST', '/api/v1/signs/:ref/graft', async (ctx) => {

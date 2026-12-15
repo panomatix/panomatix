@@ -1194,7 +1194,9 @@ describe('grafting OTHER signs into a sign', () => {
     make('OTHER:H9804', 'finland', 'Level crossing with barriers'); // another meaning
     make('OTHER:H9805', 'belgium', 'Steep hill downward warning'); // Belgium is already in H9801
     const c = new Client();
-    const a = (await c.req('GET', '/api/v1/signs/OTHER%3AH9801/graft-analysis')).data.items;
+    const full = (await c.req('GET', '/api/v1/signs/OTHER%3AH9801/graft-analysis')).data;
+    assert.ok(Array.isArray(full.merges) && Array.isArray(full.additions));
+    const a = full.items;
     assert.deepEqual(a.map((x) => x.reference), ['OTHER:H9802', 'OTHER:H9803']);
     assert.equal(a[0].grade, 'sure');
     assert.equal(a[0].places[0].target.kind, 'same');
@@ -1213,6 +1215,9 @@ describe('grafting OTHER signs into a sign', () => {
     const g = (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}`)).data;
     assert.deepEqual(g.data.officialSign.designs.flatMap((d) => Object.keys(d.jurisdictions)).sort(), ['austria', 'belgium', 'norway']);
     assert.equal(g.data.officialSign.designs.length, 2);
+    // two near-identical designs of the grafted sign are offered for merging (same look but the band)
+    const after = (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}/graft-analysis`)).data;
+    assert.ok(after.merges.every((m) => m.from !== m.into));
     const gone = r.data.grafted.map((x) => x.from);
     assert.equal(gone.length, 2);
     assert.ok(r.data.grafted.every((x) => x.deleted));

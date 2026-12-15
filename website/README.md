@@ -174,6 +174,15 @@ sign (the same meaning, no country in common, compatible categories) and lists t
 or a **new design** with its own look. Change any choice, tick the signs, **Graft**: one history entry per sign,
 a sign left without any country is deleted (restorable), the OTHER signs are renumbered once.
 API: `GET /api/v1/signs/{ref}/graft-analysis`, `POST /api/v1/signs/{ref}/graft`.
+The same dialog lists **designs to merge** (two designs of the sign that look alike or share a national code)
+and **designs to add** (looks the Convention signs of the category use and this sign does not have).
+
+Meaning is compared by words, and by a small open language model for what the words miss (another language, other
+words): `vectors/meaning-vectors.json` (5.6 MB, 8-bit vectors of the meaning texts) is made once on a computer
+with `npm run meaning-vectors` (needs `pip install tokenizers onnxruntime numpy`; downloads
+paraphrase-multilingual-MiniLM-L12-v2, ~120 MB, into `~/.cache/panomatix-embed`; only new texts are computed).
+The server only reads the file, runs no model. A match found only by the vectors is always "to check": they do
+not tell left from right, or with from without.
 
 ## To review (moderators)
 

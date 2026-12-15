@@ -642,7 +642,7 @@ export function openGatherDialog(sign, items, { propose = false } = {}) {
 
 /** The analysis of the OTHER signs that are likely to belong in this sign (moderators): each is ticked or not,
  *  and each of its places goes to a design of this sign, a new design, or stays. */
-export function openGraftDialog(sign, items) {
+export function openGraftDialog(sign, items, { merges = [], additions = [] } = {}) {
   const ref = sign.data.reference;
   const designs = sign.data.officialSign?.designs ?? [];
   const picked = new Map(); // reference -> [{loc, nationals, sel}]
@@ -679,7 +679,7 @@ export function openGraftDialog(sign, items) {
         h('span', {}, h('a', { href: signHref(x.reference), target: '_blank' }, h('code.ref', {}, x.reference)), ' · ', t('{n} countries', { n: x.countries }),
           x.category === 'OTHER-SD' ? h('span.badge', {}, t('unclassified')) : null),
         h('span.sug-name', {}, displayName(x.name)),
-        h('span.small.sug-why', {}, x.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: x.score }), ': « ', x.text, ' »'),
+        h('span.small.sug-why', {}, x.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: x.score }), ': « ', x.text, ' »', x.by === 'vectors' ? h('span.badge', { title: t('Found by a language model: it understands other words and languages, but not left from right or with from without. Check it.') }, t('language model')) : null),
         x.places.map((p, k) => h('span.graft-place', {},
           p.image ? h('img', { src: p.image, alt: '', loading: 'lazy' }) : null,
           h('span.small', {}, p.nationals.map((n) => n.code ?? n.jur).join(', '), ' · ', lookText(p.labels),
@@ -692,6 +692,26 @@ export function openGraftDialog(sign, items) {
       return list.length ? h('section', {}, h('h3', {}, `${title} (${list.length})`), h('div.gather-list.graft-list', {}, list.map(card))) : null;
     });
   const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  // one change of design at a time: the sign changes (its version), so the dialog closes and the page reloads
+  const act = (run, done) => async () => {
+    try { await run(); toast(done); close(); navigate(signHref(ref)); } catch (err) { toast(err.message, 'error'); }
+  };
+  const designCard = (d) => h('span.graft-design', {},
+    d.image ? h('img', { src: d.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+    h('span.small', {}, h('strong', {}, t('Design {n}', { n: d.number })), ' · ', t('{n} countries', { n: d.countries }), h('br'), lookText(d.labels)));
+  const mergeSection = merges.length ? h('section', {}, h('h3', {}, `${t('Designs to merge')} (${merges.length})`),
+    h('p.small.muted', {}, t('Two designs of this sign that look like the same one, or share a national code. The first joins the second; its countries go with it.')),
+    merges.map((m) => h('div.gather-card.graft-card', {},
+      designCard(m.designs[0]), h('span', {}, '→'), designCard(m.designs[1]),
+      h('span.small.muted', {}, m.shared_codes.length ? t('shared codes: {c}', { c: m.shared_codes.join(', ') }) : t('look {p} % alike', { p: m.look })),
+      h('button.btn', { type: 'button', onclick: act(() => post(`${signPath(ref)}/designs/${m.from}/merge`, { version: sign.version, into: m.into, comment: comment.value }), t('Designs merged.')) },
+        t('Merge design {a} into design {b}', { a: m.designs[0].number, b: m.designs[1].number }))))) : null;
+  const addSection = additions.length ? h('section', {}, h('h3', {}, `${t('Designs to add')} (${additions.length})`),
+    h('p.small.muted', {}, t('Looks that other signs of this category use and this sign does not have yet.')),
+    additions.map((a) => h('div.gather-card.graft-card', {},
+      a.image ? h('img', { src: a.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.small', {}, lookText(a.labels), h('br'), t('used by {n} sign(s): {list}', { n: a.count, list: a.signs.join(', ') })),
+      h('button.btn', { type: 'button', onclick: act(() => post(`${signPath(ref)}/designs`, { version: sign.version, labels: a.labels, comment: comment.value }), t('Design added.')) }, t('Add this design'))))) : null;
   const submit = async () => {
     const chosen = items.filter((x) => boxes.get(x.reference).checked).map((x) => ({
       from: x.reference, version: x.version,
@@ -711,7 +731,7 @@ export function openGraftDialog(sign, items) {
     h('p.muted', {}, t('Signs outside the Convention that look like this one: the same meaning, no country in both. Each national sign goes to the design you choose, or to a new design; check the ones marked "to check".')),
     h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
     items.length ? sections : h('p.muted', {}, t('No sign to graft was found: nothing outside the Convention has the same meaning and no country in common.')),
-    summary,
-    items.length ? h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Graft the ticked signs'))) : null);
+    summary, mergeSection, addSection,
+    h('div.row.end.modal-foot', {}, comment, items.length ? h('button.btn.primary', { type: 'button', onclick: submit }, t('Graft the ticked signs')) : null));
   refresh();
 }

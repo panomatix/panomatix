@@ -389,7 +389,7 @@ function nearDuplicatesButton(s) {
       onclick: async (ev) => {
         const b = ev.currentTarget;
         b.disabled = true;
-        try { openGraftDialog(s, (await get(`${signPath(s.data.reference)}/graft-analysis`)).items); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
+        try { { const a = await get(`${signPath(s.data.reference)}/graft-analysis`); openGraftDialog(s, a.items, a); } } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
       },
     }, icon('layers'), t('Analyse the OTHER signs')));
     return slot;
