@@ -27,8 +27,10 @@ const CODE_RE = /^[a-z]{2}(-[a-z0-9]{1,3})?:\S{1,300}$/i;
 /** Where a national code is: {code, reference, name, convention, picture}, or null. */
 export function lookupCode(ctx, code) {
   if (!code || !CODE_RE.test(code)) return null;
-  const row = ctx.db.prepare(`SELECT c.code, s.reference, s.data FROM sign_codes c JOIN signs s ON s.reference=c.reference
-    WHERE s.deleted=0 AND (c.code=? OR lower(c.code)=lower(?)) LIMIT 1`).get(code, code);
+  // the exact code first (indexed); a different case only when it is not found (a full scan)
+  const find = (where, ...args) => ctx.db.prepare(`SELECT c.code, s.reference, s.data FROM sign_codes c JOIN signs s ON s.reference=c.reference
+    WHERE s.deleted=0 AND ${where} LIMIT 1`).get(...args);
+  const row = find('c.code=?', code) ?? find('lower(c.code)=lower(?)', code);
   if (!row) return null;
   const e = JSON.parse(row.data);
   const pic = ctx.images.lookup(row.code)[0];

@@ -67,6 +67,7 @@ CREATE INDEX IF NOT EXISTS sign_codes_ref ON sign_codes(reference);
 CREATE INDEX IF NOT EXISTS sign_codes_country ON sign_codes(country_code, reference);
 CREATE INDEX IF NOT EXISTS sign_codes_jur ON sign_codes(jurisdiction, reference);
 CREATE INDEX IF NOT EXISTS sign_codes_code ON sign_codes(code);
+CREATE INDEX IF NOT EXISTS sign_codes_code_lower ON sign_codes(lower(code));
 
 CREATE TABLE IF NOT EXISTS revisions (
   id         INTEGER PRIMARY KEY,
