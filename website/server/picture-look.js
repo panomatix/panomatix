@@ -63,7 +63,25 @@ export async function pictureLook(file) {
   const mask = new Uint8Array(N * N);
   let inside = 0;
   for (let i = 0; i < N * N; i++) { mask[i] = data[i * 4 + 3] > 128 ? 1 : 0; inside += mask[i]; }
-  if (inside > N * N * 0.97) return null; // opaque: the outline cannot be told
+  if (inside > N * N * 0.97) {
+    // opaque picture: a plain ground around the sign (the colour of the corners, reached from the edges) is the
+    // outside; a sign filling the whole picture keeps it all (its shape is then the picture's: square or rectangle)
+    const at = (i) => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+    const corner = at(0);
+    const near = (i) => { const c = at(i); return Math.abs(c[0] - corner[0]) + Math.abs(c[1] - corner[1]) + Math.abs(c[2] - corner[2]) < 45; };
+    const corners = [0, N - 1, N * (N - 1), N * N - 1];
+    if (corners.every(near)) {
+      const stack = [];
+      for (let k = 0; k < N; k++) for (const i of [k, N * (N - 1) + k, k * N, k * N + N - 1]) if (mask[i] && near(i)) { mask[i] = 0; stack.push(i); }
+      while (stack.length) {
+        const i = stack.pop();
+        const x = i % N;
+        for (const j of [x > 0 ? i - 1 : -1, x < N - 1 ? i + 1 : -1, i - N, i + N]) if (j >= 0 && j < N * N && mask[j] && near(j)) { mask[j] = 0; stack.push(j); }
+      }
+      inside = mask.reduce((a, b) => a + b, 0);
+      if (inside < N * N * 0.25) return null; // most of it was the ground: not a sign we can read
+    }
+  }
   const shape = shapeOf(mask);
   // layers from the outline inwards (by erosion), each with its dominant colour: the first run is the border, the
   // next different one the background, then the symbol
@@ -102,7 +120,11 @@ export async function pictureLook(file) {
   // narrower in a triangle or a diamond: their sides come close to the middle
   const narrow = ['triangle', 'inverted_triangle', 'diamond'].includes(shape) ? 0.12 : 0.28;
   const rx = (x1 - x0) * narrow; const ry = (y1 - y0) * narrow;
-  const middle = dominant((i) => depth[i] >= 3 && Math.abs((i % N) - cx) <= rx && Math.abs(Math.floor(i / N) - cy) <= ry);
+  // a square or a rectangle often has a panel with the symbol in the middle: read a band between the edge and the
+  // middle instead (the panel, or the ground of a plain sign)
+  const quad = shape === 'square' || shape === 'rectangle';
+  const middle = quad ? dominant((i) => depth[i] >= 4 && depth[i] <= 11)
+    : dominant((i) => depth[i] >= 3 && Math.abs((i % N) - cx) <= rx && Math.abs(Math.floor(i / N) - cy) <= ry);
   if (middle.total < 12) return null;
   const light = middle.c.filter(([name]) => name !== 'black');
   const background = (light.length && light[0][1] / middle.total >= 0.1 ? light : middle.c)[0][0];

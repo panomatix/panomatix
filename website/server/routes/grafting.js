@@ -151,6 +151,11 @@ export function mergeSuggestions(ctx, reference, entry) {
 const warm = new Set(['yellow', 'orange']);
 const pale = new Set(['white', 'grey']);
 const sameColour = (a, b) => a === b || (warm.has(a) && warm.has(b)) || (pale.has(a) && pale.has(b));
+const QUAD = new Set(['square', 'rectangle']);
+/** The colours read fit a design: the same background, or the two swapped (a blue sign with a white panel reads
+ *  as white inside a blue rim). */
+const coloursFit = (read, d) => sameColour(read.background_color, d.background_color)
+  || (Boolean(read.border_color) && sameColour(read.background_color, d.border_color) && sameColour(read.border_color, d.background_color));
 const looks = new Map(); // picture -> {mtime, look}
 
 /** The look read from the picture of a national sign: {file, url, look} or null (no picture, unreadable). */
@@ -182,14 +187,16 @@ export async function designMoves(ctx, reference, entry) {
       const pic = await unitPicture(ctx, unit);
       const read = pic?.look;
       if (!read?.background_color || !d.background_color) continue;
-      const wrongColour = !sameColour(read.background_color, d.background_color);
+      const wrongColour = !coloursFit(read, d);
       const wrongShape = read.shape && d.shape && read.shape !== d.shape;
       if (!wrongColour && !wrongShape) continue;
-      // the background read in the colour of the design's border: most likely the border itself, read too far in
-      if (wrongColour && sameColour(read.background_color, d.border_color)) continue;
-      const fit = designs.findIndex((x, k) => k !== i && sameColour(x.background_color, read.background_color) && (!read.shape || !x.shape || x.shape === read.shape));
-      if (fit < 0 && !wrongColour) continue; // a shape read alone never makes a design
-      const labels = pickLabels({ ...d, shape: read.shape ?? d.shape, background_color: read.background_color, border_color: read.border_color ?? d.border_color, symbol_color: read.symbol_color ?? d.symbol_color });
+      // the background read in the colour of the design's border, with nothing else to tell (no other rim colour):
+      // most likely the border itself, read too far in
+      if (wrongColour && sameColour(read.background_color, d.border_color) && (!read.border_color || sameColour(read.border_color, d.border_color))) continue;
+      const fit = designs.findIndex((x, k) => k !== i && coloursFit(read, x) && (!read.shape || !x.shape || x.shape === read.shape));
+      // a shape read alone makes a design only between square and rectangle (the proportions of the picture: reliable)
+      if (fit < 0 && !wrongColour && !(QUAD.has(read.shape) && QUAD.has(d.shape))) continue;
+      const labels = pickLabels(wrongColour ? { ...d, shape: read.shape ?? d.shape, background_color: read.background_color, border_color: read.border_color ?? d.border_color, symbol_color: read.symbol_color ?? d.symbol_color } : { ...d, shape: read.shape });
       out.push({
         loc: `d${i}`, jur, country_code: unit.countryCode, code: pic.code, image: pic.url,
         from: { design: i, number: number(i), labels: pickLabels(d) }, read,

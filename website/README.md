@@ -178,8 +178,9 @@ The same dialog lists **designs to merge** (two designs of the sign that look al
 and **designs to add** (looks the Convention signs of the category use and this sign does not have).
 
 Two more buttons on a sign page (moderators): **Reorganise** reads the picture of each national sign (shape and
-background colour, from the pixels with `sharp`, no model; `server/picture-look.js`, about 85 % right on the
-background) and lists the ones filed in a design of another look: each goes to the design of the sign with its look,
+background colour, from the pixels with `sharp`, no model; `server/picture-look.js`, about 83 % right on the
+background, 90 % on the shape; square or rectangle from the proportions; a blue sign with a white panel matches
+either way round) and lists the ones filed in a design of another look: each goes to the design of the sign with its look,
 or to a new design (one per look: several when needed), `POST /api/v1/signs/{ref}/reorganize`. **Analyse the whole
 category** does it for every sign of the category (20 s at most; the readings are kept in memory). The same dialog
 lists the national signs whose English description fits another sign of the category better (words only; moved with
