@@ -5,7 +5,7 @@
 //            or a new code next to a national sign.
 // Nothing is applied before a moderator accepts it; accepting applies it at once (in the history of the signs).
 //
-//   GET  /api/v1/review?kind=all|gather|picture   the pending ones, surest first (200 at most), and how many
+//   GET  /api/v1/review?kind=all|gather|picture   the pending ones, surest first (60 at most), and how many
 //   GET  /api/v1/review/lookup?code=fr:A14         where a national code is (to correct a picture proposal)
 //   POST /api/v1/review/gather/{id}  {action: "accept"|"reject", signs?, leave?}  signs: only those (≥ 2) are gathered;
 //                                    leave: the places (0, 1…) in the proposal of the signs left out
@@ -16,13 +16,13 @@ import { now, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
 import { mediaUrl } from '../images.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
-import { renumberOthers } from '../renumber.js';
+import { renumberLater } from '../renumber.js';
 import { MAPPING_FORMAT, applyMappingItem, finalOf } from '../mapping.js';
 import { queuePlan } from '../gathering.js';
 import { decideGather, gatherCards, knownGathers, queueGather } from './proposals.js';
 import { duplicateGroups } from './duplicates.js';
 
-const LIMIT = 200;
+const LIMIT = 60; // a page reads it again when it runs short
 const CODE_RE = /^[a-z]{2}(-[a-z0-9]{1,3})?:\S{1,300}$/i;
 
 /** Where a national code is: {code, reference, name, convention, picture}, or null. */
@@ -126,7 +126,7 @@ export function registerReviewRoutes(router) {
     if (!['accept', 'reject'].includes(body?.action)) throw new ApiError(400, 'invalid_action', 'The action is accept or reject.');
     const only = Array.isArray(body.signs) ? body.signs.filter((r) => typeof r === 'string') : null;
     const leave = Array.isArray(body.leave) ? body.leave.filter(Number.isInteger) : null;
-    send(ctx, 200, decideGather(ctx, user, Number(ctx.params.id), body.action === 'accept' ? 'accepted' : 'rejected', { only, leave }));
+    send(ctx, 200, decideGather(ctx, user, Number(ctx.params.id), body.action === 'accept' ? 'accepted' : 'rejected', { only, leave, later: true }));
   });
 
   router.add('POST', '/api/v1/review/picture/:id', async (ctx) => {
@@ -154,10 +154,10 @@ export function registerReviewRoutes(router) {
       } catch (err) {
         throw new ApiError(409, 'does_not_fit', err.message.replace(/^./, (c) => c.toUpperCase()));
       }
-      const renamed = renumberOthers(ctx.db, r.letters, { userId: user.id, ts });
+      renumberLater(ctx.db, r.letters, { userId: user.id }); // once the moderator pauses
       const outcome = r.added ? `${r.code} added` : `picture of ${r.code}`;
       ctx.db.prepare("UPDATE picture_proposals SET status='accepted', final=?, outcome=?, decided_by=?, decided_at=? WHERE id=?").run(JSON.stringify(final), outcome, user.id, ts, row.id);
-      result = { id: row.id, status: 'accepted', code: r.code, added: r.added, reference: renamed.get(r.reference) ?? r.reference, main: Boolean(final.main), rel: r.rel };
+      result = { id: row.id, status: 'accepted', code: r.code, added: r.added, reference: r.reference, main: Boolean(final.main), rel: r.rel };
     });
     if (result.status === 'accepted') {
       // the running site sees the picture at once

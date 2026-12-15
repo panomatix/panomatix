@@ -200,12 +200,20 @@ export function serveFile(ctx, root, rel, { headers = {}, maxAge = 0 } = {}) {
   }
   if (!st.isFile()) return false;
   const { res } = ctx;
+  // the browser already has it (pages ask again for every script on each visit): nothing to send
+  const etag = `W/"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+  res.setHeader('ETag', etag);
+  res.setHeader('Cache-Control', maxAge ? `public, max-age=${maxAge}` : 'no-cache');
+  for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+  if (ctx.req.headers['if-none-match'] === etag) {
+    res.statusCode = 304;
+    res.end();
+    return true;
+  }
   res.statusCode = 200;
   res.setHeader('Content-Type', MIME[path.extname(target).toLowerCase()] ?? 'application/octet-stream');
   res.setHeader('Content-Length', st.size);
-  res.setHeader('Cache-Control', maxAge ? `public, max-age=${maxAge}` : 'no-cache');
   res.setHeader('Last-Modified', st.mtime.toUTCString());
-  for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
   if (ctx.req.method === 'HEAD') {
     res.end();
     return true;

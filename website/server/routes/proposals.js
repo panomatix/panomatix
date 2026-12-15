@@ -11,7 +11,7 @@
 import { now, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
-import { renumberOthers } from '../renumber.js';
+import { renumberLater, renumberOthers } from '../renumber.js';
 import { gatherOrder, gatherSigns, jurisdictionsOf } from './designs.js';
 import { coverPicture } from '../design-order.js';
 import { cleanComment, loadRow, writable } from './units.js';
@@ -30,7 +30,7 @@ const same = (a, b) => [...a].sort().join('|') === [...b].sort().join('|');
 
 /** Accept or reject a pending gathering proposal (moderators). On acceptance, `only` (a subset of its signs, at
  *  least two) leaves the others out. A sign deleted or changed since refuses it: the proposal stays pending. */
-export function decideGather(ctx, user, id, status, { only = null, leave = null } = {}) {
+export function decideGather(ctx, user, id, status, { only = null, leave = null, later = false } = {}) {
   const p = ctx.db.prepare('SELECT p.*, u.display_name AS proposer FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.id=?').get(id);
   if (!p) throw new ApiError(404, 'not_found', 'No such proposal.');
   if (p.status !== 'pending') throw new ApiError(409, 'not_pending', 'This proposal was already decided.');
@@ -50,7 +50,9 @@ export function decideGather(ctx, user, id, status, { only = null, leave = null 
       const by = p.proposed_by === null ? 'the automatic comparison' : p.proposer ?? 'a deleted account';
       const note = `Proposed by ${by}${p.comment ? `: ${p.comment}` : ''}`;
       const g = gatherSigns(ctx, user, refs, { ts, comment: note });
-      const renamed = renumberOthers(ctx.db, g.letters, { userId: user.id, ts });
+      // from the To review page: renumbered once the moderator pauses (see renumberLater)
+      const renamed = later ? new Map() : renumberOthers(ctx.db, g.letters, { userId: user.id, ts });
+      if (later) renumberLater(ctx.db, g.letters, { userId: user.id });
       result = { ...result, reference: renamed.get(g.into) ?? g.into, gathered: g.gathered };
     }
     ctx.db.prepare('UPDATE gather_proposals SET status=?, decided_by=?, decided_at=? WHERE id=?').run(status, user.id, now(), p.id);

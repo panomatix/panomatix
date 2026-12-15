@@ -7,7 +7,7 @@
 // references) and in the pending gathering proposals, and bumps their version, so a page opened before cannot save over the sign now holding
 // its old number. No revision is written for it (thousands of signs may shift): the run is logged in
 // `renumberings` and the restore replays it at the same point — it only depends on the database state.
-import { searchText, sortKey } from './db.js';
+import { searchText, sortKey, transaction } from './db.js';
 
 const NUMBERED = /^OTHER:([A-Z]+)(\d+)$/;
 const ARCHIVED = /^OTHER:([A-Z]+)-deleted-(\d+)$/;
@@ -101,4 +101,38 @@ export function renumberOthers(db, letters = null, { userId = null, ts = Math.fl
       .run(last, all.sort().join(','), moves.size, userId, ts);
   }
   return moves;
+}
+
+// Renumbering later, in one go. Shifting thousands of signs takes a while and the server answers one request
+// at a time: the To review page, where decisions follow each other quickly, asks for it once the moderator
+// pauses (or every two minutes at most) instead of after every decision. Meanwhile the numbers only have gaps.
+const later = { db: null, letters: new Set(), userId: null, timer: null, since: 0 };
+
+export function renumberLater(db, letters, { userId = null, idleMs = 20_000, maxMs = 120_000 } = {}) {
+  const add = [...(letters ?? [])].filter(Boolean);
+  if (!add.length) return;
+  if (later.db && later.db !== db) flushRenumber();
+  later.db = db;
+  later.userId = userId;
+  for (const l of add) later.letters.add(l);
+  if (!later.since) later.since = Date.now();
+  clearTimeout(later.timer);
+  const wait = Math.max(0, Math.min(idleMs, later.since + maxMs - Date.now()));
+  later.timer = setTimeout(flushRenumber, wait);
+  later.timer.unref?.();
+}
+
+/** Run the renumbering waiting, if any (also on shutdown). Returns the Map old -> new reference. */
+export function flushRenumber() {
+  clearTimeout(later.timer);
+  const { db, userId } = later;
+  const letters = [...later.letters];
+  Object.assign(later, { db: null, letters: new Set(), userId: null, timer: null, since: 0 });
+  if (!db || !letters.length || !db.isOpen) return new Map();
+  try {
+    return transaction(db, () => renumberOthers(db, letters, { userId }));
+  } catch (err) {
+    console.error('Renumbering failed:', err);
+    return new Map();
+  }
 }

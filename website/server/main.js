@@ -6,6 +6,7 @@ import { openDatabase } from './db.js';
 import { backupIfDue } from './backup.js';
 import { snapshotIfDue } from './snapshot.js';
 import { fetchImagesIfDue } from './fetch-images.js';
+import { flushRenumber } from './renumber.js';
 
 const config = loadConfig();
 const db = openDatabase(config.database);
@@ -49,6 +50,7 @@ server.listen(config.port, config.host, () => {
 });
 
 const shutdown = () => {
+  flushRenumber(); // a renumbering still waiting (To review page)
   server.close(() => {
     db.close();
     process.exit(0);
