@@ -14,6 +14,7 @@ import { registerDesignRoutes } from './routes/designs.js';
 import { registerDuplicateRoutes } from './routes/duplicates.js';
 import { registerBackupRoutes } from './routes/backups.js';
 import { registerProposalRoutes } from './routes/proposals.js';
+import { registerReviewRoutes } from './routes/review.js';
 import { registerKindRoutes } from './routes/kinds.js';
 import { registerWikidataRoutes } from './routes/wikidata.js';
 import { handleSeo } from './seo.js';
@@ -40,6 +41,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerDuplicateRoutes(router);
   registerBackupRoutes(router);
   registerProposalRoutes(router);
+  registerReviewRoutes(router);
   registerKindRoutes(router);
   registerWikidataRoutes(router);
   registerImageRoutes(router);

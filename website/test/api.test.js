@@ -1895,3 +1895,105 @@ describe('validated picture proposals (tools/mapping)', () => {
     assert.equal(db.prepare("SELECT version FROM signs WHERE reference=?").get(ref).version, before + 1);
   });
 });
+
+describe('the To review page', () => {
+  test('a batch of pictures: listed surest first, accepted (applied at once), corrected, refused, never twice', async () => {
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    const pr = new Client();
+    await signUp(pr, 'reviewer-contrib@example.org', 'Contrib', 'contributor long password');
+    const dir = path.join(config.imagesDir, 'be_belgium', 'c_prohibitory', 'other');
+    fs.mkdirSync(dir, { recursive: true });
+    const rel = (n) => `be_belgium/c_prohibitory/other/${n}`;
+    const shas = {};
+    for (const [n, w] of [['BE-R1_old.svg', 21], ['BE-R1new.svg', 22], ['BE-R1x.svg', 23]]) {
+      const raw = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="10"/>`;
+      fs.writeFileSync(path.join(dir, n), raw);
+      shas[n] = (await import('node:crypto')).createHash('sha256').update(raw).digest('hex');
+    }
+    const { code: anchor, reference: ref } = db.prepare("SELECT c.code, c.reference FROM sign_codes c JOIN signs s ON s.reference=c.reference WHERE s.deleted=0 AND c.country_code='be' AND c.reference LIKE 'VIENNA:%' LIMIT 1").get();
+    const item = (n, proposal, extra = {}) => ({ id: `img-${n}`, image: { path: rel(n), sha256: shas[n], country: 'be' }, type: proposal.type, proposal, status: 'pending', confidence: 0.5, reason: 'test', alternatives: [], ...extra });
+    const file = { format: 'panomatix-proposals/1', items: [
+      item('BE-R1_old.svg', { type: 'picture', code: anchor }, { confidence: 0.97, auto: true }),
+      item('BE-R1new.svg', { type: 'unit', code: 'be:R1new', with: 'zz:none' }),
+      item('BE-R1x.svg', { type: 'picture', code: anchor }),
+    ] };
+    assert.equal((await pr.req('POST', '/api/v1/review/batches', { file })).status, 403, 'moderators only');
+    let r = await m.req('POST', '/api/v1/review/batches', { file });
+    assert.deepEqual([r.data.kind, r.data.added], ['picture', 3]);
+    assert.equal((await m.req('POST', '/api/v1/review/batches', { file })).data.added, 0, 'a picture is proposed once');
+    assert.equal((await m.req('POST', '/api/v1/review/batches', { file: { nope: 1 } })).data.error.code, 'unknown_batch');
+
+    const list = (await m.req('GET', '/api/v1/review?kind=picture')).data;
+    assert.equal(list.counts.picture, 3);
+    const [first, ...rest] = list.items;
+    assert.equal(first.file, 'BE-R1_old.svg', 'the surest first');
+    assert.equal(first.proposal.target.reference, ref);
+    const byFile = (f) => list.items.find((x) => x.file === f);
+    assert.equal(byFile('BE-R1new.svg').proposal.target, null, 'its anchor is unknown');
+    assert.ok(rest.length === 2);
+
+    // accepted: the picture is attached to the code, the running site shows it
+    r = await m.req('POST', `/api/v1/review/picture/${first.id}`, { action: 'accept' });
+    assert.equal(r.status, 200);
+    assert.equal(db.prepare('SELECT code FROM images WHERE path=?').get(rel('BE-R1_old.svg')).code, anchor);
+    assert.ok((await m.req('GET', `/api/v1/images?code=${encodeURIComponent(anchor)}`)).data.images.some((u) => u.endsWith('BE-R1_old.svg')));
+    assert.equal((await m.req('POST', `/api/v1/review/picture/${first.id}`, { action: 'accept' })).data.error.code, 'not_pending');
+
+    // as proposed it does not fit: refused with why, it stays; corrected, it is added next to the anchor
+    const unit = byFile('BE-R1new.svg');
+    r = await m.req('POST', `/api/v1/review/picture/${unit.id}`, { action: 'accept' });
+    assert.equal(r.data.error.code, 'does_not_fit');
+    assert.match(r.data.error.message, /zz:none/);
+    r = await m.req('POST', `/api/v1/review/picture/${unit.id}`, { action: 'accept', final: { type: 'unit', code: 'be:R1new', with: anchor } });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.added, true);
+    assert.equal((await m.req('GET', '/api/v1/review/lookup?code=be:R1new')).data.reference, ref);
+    assert.match(db.prepare('SELECT comment FROM revisions WHERE reference=? ORDER BY id DESC LIMIT 1').get(ref).comment, /be:R1new: added/);
+
+    // refused: nothing changes
+    r = await m.req('POST', `/api/v1/review/picture/${byFile('BE-R1x.svg').id}`, { action: 'reject' });
+    assert.equal(r.data.status, 'rejected');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM images WHERE path=?').get(rel('BE-R1x.svg')).n, 0);
+    assert.equal((await m.req('GET', '/api/v1/review?kind=picture')).data.counts.picture, 0);
+  });
+
+  test('gatherings: a plan of tools/gather is queued, not applied; one sign can be left out', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const jurs = Object.keys(d0.jurisdictions);
+    const make = (reference, jur, name) => {
+      const e = { ...structuredClone(tpl), reference, category: 'OTHER-H', name: { en: name }, relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: { [jur]: structuredClone(d0.jurisdictions[jur]) } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+      return { ref: reference, codes: Object.values(e.officialSign.designs[0].jurisdictions[jur].languages).flatMap((l) => l.codes) };
+    };
+    const a = make('OTHER:H9901', jurs[0], 'Review A');
+    const b = make('OTHER:H9902', jurs[1], 'Review B');
+    const c = make('OTHER:H9903', jurs[2], 'Review C');
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    const plan = { groups: [{ signs: [a, b, c], score: 0.99 }], proposals: [{ signs: [a, { ref: 'OTHER:H1', codes: ['zz:gone'] }], score: 0.8, why: ['text'] }] };
+    let r = await m.req('POST', '/api/v1/review/batches', { file: plan });
+    assert.deepEqual([r.data.kind, r.data.added, r.data.skipped], ['gather', 1, 1]);
+    assert.equal(db.prepare('SELECT deleted FROM signs WHERE reference=?').get('OTHER:H9902').deleted, 0, 'nothing applied');
+    assert.equal((await m.req('POST', '/api/v1/review/batches', { file: plan })).data.added, 0, 'not twice');
+    const item = (await m.req('GET', '/api/v1/review?kind=gather')).data.items.find((x) => x.signs.some((s) => s.reference === 'OTHER:H9901'));
+    assert.equal(item.sure, true);
+    assert.equal(item.automatic, true);
+    assert.equal(item.signs.length, 3);
+    // C left out
+    r = await m.req('POST', `/api/v1/review/gather/${item.id}`, { action: 'accept', signs: ['OTHER:H9901', 'OTHER:H9902'] });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.gathered, ['OTHER:H9902']);
+    assert.equal(db.prepare("SELECT deleted FROM signs WHERE json_extract(data, '$.name.en')='Review C'").get().deleted, 0);
+    assert.match(db.prepare('SELECT comment FROM revisions WHERE reference=? ORDER BY id DESC LIMIT 1').get(r.data.reference).comment, /automatic comparison/);
+    // look for duplicates: whatever it finds is queued, nothing gathered
+    r = await m.req('POST', '/api/v1/review/scan', {});
+    assert.equal(r.status, 200);
+    assert.ok(r.data.added <= r.data.found);
+    for (const ref of ['OTHER:H9901', 'OTHER:H9902', 'OTHER:H9903']) db.prepare("UPDATE signs SET deleted=1 WHERE reference=?").run(ref);
+    db.prepare("UPDATE signs SET deleted=1 WHERE json_extract(data, '$.name.en') LIKE 'Review %'").run();
+  });
+});

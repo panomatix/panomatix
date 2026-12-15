@@ -166,13 +166,26 @@ entities…) is replaced by Commons' own PNG rendering of it.
   link is retried after `PANOMATIX_IMAGE_FETCH_RETRY_DAYS` (30) days. Only `upload.wikimedia.org` is ever
   contacted. Commons pictures keep their licence (mostly public domain for road signs): the link stays in the data.
 
-## Pictures without a national sign (validated by hand)
+## To review (moderators)
 
-Pictures of `road_sign_images/` that no national sign uses are proposed a batch at a time on a computer
-(`tools/mapping/propose.py`), checked one by one in a local page (`tools/mapping/review.py`), then only the
-validated ones are imported, when you decide: `npm run push-mapping [-- --dry-run]` (on the server:
-`node server/cli.js apply-mapping <proposals.json> [--dry-run]`). See `tools/mapping/README.md`. A picture added
-this way, uploaded or taken from a link stays attached to its code (`images` table); a code may have several.
+One page, **To review** (`#/admin/review`), holds everything waiting for a human decision, one proposal at a time:
+
+- **gatherings**: signs that are most likely the same sign, proposed by a contributor from a sign page, found
+  by **Look for duplicates** (the site compares the signs once, when asked), or added from a plan of `tools/gather`;
+- **pictures**: pictures of `road_sign_images/` that no national sign uses, from `tools/mapping`: one more
+  picture of a code, or a new code next to a national sign (of the Convention or not).
+
+Batches are made on a computer (`tools/mapping/propose.py`, `tools/gather/gather.py`) and added with **Add a
+batch** (`proposals.json` or `plan.json`): nothing is applied then. Each proposal shows its confidence and why;
+**Accept** applies it at once (in the history of the signs), **Refuse** closes it, **Correct** changes the code
+or the place, a gathering can leave a sign out. **Accept the sure ones** accepts the surest shown in one go.
+Keys: A accept · X refuse · C correct · 1–6 another place · ← → move. A picture is proposed once (by its
+SHA-256); a set of signs already waiting or refused is not proposed again. A picture added this way, uploaded
+or taken from a link stays attached to its code (`images` table); a code may have several.
+
+Without the page, from the command line: `npm run push-mapping [-- --dry-run]` (validated items of a local
+`proposals.json`) and `node server/cli.js apply-gathering <plan.json> [--dry-run]` (gathers the sure groups
+of a plan without review).
 
 ## Backups
 

@@ -44,9 +44,66 @@ function languageOf(db, country) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+/** What an item asks for: its proposal, or the decision that corrected it. */
+export const finalOf = (item) => ({ ...(item.proposal ?? {}), ...(item.status === 'corrected' ? item.decision?.final ?? {} : {}) });
+
+/** Apply one validated picture proposal (inside a transaction). `final`: {type, code, with?, main?, language?, jur?}.
+ *  Returns {code, rel, added, reference, letters}; throws an Error saying why it does not fit any more. */
+export function applyMappingItem(db, config, item, final, { userId = null, ts = now(), note = '' } = {}) {
+  const root = path.resolve(config.imagesDir);
+  const type = final.type ?? item.type;
+  const rel = String(item.image?.path ?? '');
+  const full = path.resolve(root, rel);
+  if (!rel || !full.startsWith(root + path.sep) || !IMAGE_EXT.has(path.extname(full).toLowerCase())) throw new Error('invalid picture path');
+  if (!fs.existsSync(full)) throw new Error(`${rel} is not on this server`);
+  const sha = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
+  if (item.image.sha256 && item.image.sha256 !== sha) throw new Error('the picture changed since it was proposed');
+  const code = String(final.code ?? '').trim();
+  if (!CODE_RE.test(code)) throw new Error(`invalid code "${code}"`);
+  const taken = db.prepare('SELECT code FROM images WHERE path=?').get(rel);
+  if (taken && taken.code !== code) throw new Error(`the picture is already attached to ${taken.code}`);
+  const signOf = db.prepare('SELECT s.reference FROM sign_codes c JOIN signs s ON s.reference=c.reference WHERE c.code=? AND s.deleted=0 LIMIT 1');
+  const letters = new Set();
+  let added = false;
+  let reference = signOf.get(code)?.reference ?? null;
+  if (!reference) {
+    if (type !== 'unit') throw new Error(`no sign has the code ${code}`);
+    const anchor = String(final.with ?? '').trim();
+    const at = anchor && signOf.get(anchor);
+    if (!at) throw new Error(`no sign has the code ${anchor || '(none given)'} it should go with`);
+    const row = db.prepare('SELECT * FROM signs WHERE reference=?').get(at.reference);
+    const entry = JSON.parse(row.data);
+    const holder = holderOf(entry, anchor);
+    const country = code.slice(0, code.indexOf(':'));
+    const lang = final.language || languageOf(db, country);
+    if (!lang) throw new Error(`no language known for ${country}`);
+    const jur = final.jur || db.prepare('SELECT jurisdiction, COUNT(*) n FROM sign_codes WHERE country_code=? GROUP BY jurisdiction ORDER BY n DESC LIMIT 1').get(country)?.jurisdiction;
+    if (!jur) throw new Error(`no jurisdiction known for ${country}`);
+    const hadCountry = Object.values(holder.jurisdictions ?? {}).some((j) => j.countryCode === country);
+    place(holder, jur, {
+      countryCode: country,
+      languages: { [lang]: { code, codes: [code], text: final.text ?? null, description: null } },
+      additional: { top: [], bottom: [] },
+      osm: { traffic_sign: [] },
+      sources: [{ file: path.basename(rel), url: item.image.source_url ?? null }],
+    });
+    normalizeEntry(entry);
+    const errors = validateEntry(entry);
+    if (errors.length) throw new Error(`${row.reference} would not match the schema (${errors[0].path} ${errors[0].message})`);
+    storeSign(db, entry, { version: row.version + 1, userId, ts, insert: false });
+    addRevision(db, { reference: row.reference, version: row.version + 1, action: 'update', entry, ts, userId,
+      comment: `${code}: added with its picture, next to ${anchor}${hadCountry ? ' (a variant of the national sign there)' : ''} — picture proposal ${item.id}${note ? `: ${note}` : ''}`.slice(0, 500) });
+    if (!hadCountry && row.reference.startsWith('OTHER:')) letters.add(entry.category.split('-').at(-1));
+    added = true;
+    reference = row.reference;
+  }
+  if (!taken) db.prepare('INSERT INTO images (path, country_code, code, sha256, uploaded_by, created_at) VALUES (?,?,?,?,?,?)').run(rel, code.slice(0, code.indexOf(':')), code, sha, userId, ts);
+  if (final.main) db.prepare("INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,'main',?,?)").run(code, rel, userId, ts);
+  return { code, rel, added, reference, letters };
+}
+
 export function applyMapping(db, config, file, { dryRun = false, log = () => {} } = {}) {
   if (file?.format !== MAPPING_FORMAT || !Array.isArray(file.items)) throw new Error(`Not a ${MAPPING_FORMAT} file.`);
-  const root = path.resolve(config.imagesDir);
   const result = { applied: 0, pictures: 0, units: 0, skipped: 0, outcomes: {} };
   const skip = (item, why) => { result.skipped += 1; result.outcomes[item.id] = `skipped: ${why}`; log(`✗ ${item.id}: ${why}`); };
   class DryRun extends Error {}
@@ -54,64 +111,17 @@ export function applyMapping(db, config, file, { dryRun = false, log = () => {} 
     transaction(db, () => {
       const ts = now();
       const letters = new Set();
-      const signOf = db.prepare('SELECT s.reference FROM sign_codes c JOIN signs s ON s.reference=c.reference WHERE c.code=? AND s.deleted=0 LIMIT 1');
-      const attachedTo = db.prepare('SELECT code FROM images WHERE path=?');
-      const attach = db.prepare('INSERT INTO images (path, country_code, code, sha256, uploaded_by, created_at) VALUES (?,?,?,?,NULL,?)');
-      const main = db.prepare("INSERT INTO image_choices (code, path, action, user_id, created_at) VALUES (?,?,'main',NULL,?)");
       for (const item of file.items) {
         if (item.status !== 'approved' && item.status !== 'corrected') continue;
-        const final = { ...(item.proposal ?? {}), ...(item.status === 'corrected' ? item.decision?.final ?? {} : {}) };
-        const type = final.type ?? item.type;
-        const rel = String(item.image?.path ?? '');
-        const full = path.resolve(root, rel);
-        if (!rel || !full.startsWith(root + path.sep) || !IMAGE_EXT.has(path.extname(full).toLowerCase())) { skip(item, 'invalid picture path'); continue; }
-        if (!fs.existsSync(full)) { skip(item, `${rel} is not on this server`); continue; }
-        const sha = crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex');
-        if (item.image.sha256 && item.image.sha256 !== sha) { skip(item, 'the picture changed since it was proposed'); continue; }
-        const code = String(final.code ?? '');
-        if (!CODE_RE.test(code)) { skip(item, `invalid code "${code}"`); continue; }
-        const taken = attachedTo.get(rel);
-        if (taken && taken.code !== code) { skip(item, `the picture is already attached to ${taken.code}`); continue; }
         db.exec('SAVEPOINT item');
         try {
-          let added = false;
-          if (!signOf.get(code)) {
-            if (type !== 'unit') throw new Error(`no sign has the code ${code}`);
-            const anchor = String(final.with ?? '');
-            const at = anchor && signOf.get(anchor);
-            if (!at) throw new Error(`no sign has the code ${anchor || '(none given)'} it should go with`);
-            const row = db.prepare('SELECT * FROM signs WHERE reference=?').get(at.reference);
-            const entry = JSON.parse(row.data);
-            const holder = holderOf(entry, anchor);
-            const country = code.slice(0, code.indexOf(':'));
-            const lang = final.language || languageOf(db, country);
-            if (!lang) throw new Error(`no language known for ${country}: give final.language`);
-            const jur = final.jur || db.prepare('SELECT jurisdiction, COUNT(*) n FROM sign_codes WHERE country_code=? GROUP BY jurisdiction ORDER BY n DESC LIMIT 1').get(country)?.jurisdiction;
-            if (!jur) throw new Error(`no jurisdiction known for ${country}: give final.jur`);
-            const hadCountry = Object.values(holder.jurisdictions ?? {}).some((j) => j.countryCode === country);
-            place(holder, jur, {
-              countryCode: country,
-              languages: { [lang]: { code, codes: [code], text: final.text ?? null, description: null } },
-              additional: { top: [], bottom: [] },
-              osm: { traffic_sign: [] },
-              sources: [{ file: path.basename(rel), url: item.image.source_url ?? null }],
-            });
-            normalizeEntry(entry);
-            const errors = validateEntry(entry);
-            if (errors.length) throw new Error(`${row.reference} would not match the schema (${errors[0].path} ${errors[0].message})`);
-            storeSign(db, entry, { version: row.version + 1, userId: null, ts, insert: false });
-            addRevision(db, { reference: row.reference, version: row.version + 1, action: 'update', entry, ts,
-              comment: `${code}: added with its picture, next to ${anchor}${hadCountry ? ' (a variant of the national sign there)' : ''} — validated proposal ${item.id}${item.decision?.note ? `: ${item.decision.note}` : ''}`.slice(0, 500) });
-            if (!hadCountry && row.reference.startsWith('OTHER:')) letters.add(entry.category.split('-').at(-1));
-            added = true;
-          }
-          if (!taken) attach.run(rel, code.slice(0, code.indexOf(':')), code, sha, ts);
-          if (final.main) main.run(code, rel, ts);
+          const r = applyMappingItem(db, config, item, finalOf(item), { ts, note: item.decision?.note ?? '' });
           db.exec('RELEASE item');
+          r.letters.forEach((l) => letters.add(l));
           result.applied += 1;
-          if (added) result.units += 1; else result.pictures += 1;
-          result.outcomes[item.id] = added ? `imported: ${code} added` : `imported: picture of ${code}`;
-          log(`✓ ${item.id}: ${result.outcomes[item.id].slice(10)} (${rel})`);
+          if (r.added) result.units += 1; else result.pictures += 1;
+          result.outcomes[item.id] = r.added ? `imported: ${r.code} added` : `imported: picture of ${r.code}`;
+          log(`✓ ${item.id}: ${result.outcomes[item.id].slice(10)} (${r.rel})`);
         } catch (err) {
           db.exec('ROLLBACK TO item; RELEASE item');
           skip(item, err.message);

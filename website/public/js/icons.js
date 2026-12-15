@@ -30,6 +30,7 @@ const ICONS = {
   search: [['circle', { cx: 11, cy: 11, r: 6.5 }], ['path', { d: 'm16 16 4.5 4.5' }]],
   history: [['path', { d: 'M4 12a8 8 0 1 0 2.4-5.7' }], ['path', { d: 'M4 4v4h4' }], ['path', { d: 'M12 8v4l3 2' }]],
   download: [['path', { d: 'M12 4v11M7 10l5 5 5-5' }], ['path', { d: 'M5 20h14' }]],
+  upload: [['path', { d: 'M12 15V4M7 9l5-5 5 5' }], ['path', { d: 'M5 20h14' }]],
   globe: [['circle', { cx: 12, cy: 12, r: 9 }], ['path', { d: 'M3 12h18M12 3c2.5 2.7 3.5 5.7 3.5 9s-1 6.3-3.5 9c-2.5-2.7-3.5-5.7-3.5-9s1-6.3 3.5-9z' }]],
   layers: [['path', { d: 'm12 4 9 5-9 5-9-5 9-5z' }], ['path', { d: 'm3 14 9 5 9-5' }]],
 };

@@ -161,6 +161,27 @@ CREATE TABLE IF NOT EXISTS gather_proposals (
   decided_at  INTEGER
 );
 CREATE INDEX IF NOT EXISTS gather_proposals_status ON gather_proposals(status, created_at);
+
+-- Pictures of road_sign_images/ without a national sign, proposed a batch at a time (tools/mapping) and decided
+-- one by one by a moderator on the To review page. A picture (sha256) is proposed once, whatever its decision.
+CREATE TABLE IF NOT EXISTS picture_proposals (
+  id          INTEGER PRIMARY KEY,
+  item_id     TEXT NOT NULL,              -- id in the proposals file (img-…)
+  sha256      TEXT NOT NULL UNIQUE,
+  path        TEXT NOT NULL,              -- relative to road_sign_images/
+  country     TEXT NOT NULL,
+  item        TEXT NOT NULL,              -- the proposal as made (JSON)
+  confidence  REAL NOT NULL DEFAULT 0,
+  sure        INTEGER NOT NULL DEFAULT 0,
+  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
+  final       TEXT,                       -- what was applied (JSON)
+  outcome     TEXT,
+  created_by  INTEGER REFERENCES users(id),
+  created_at  INTEGER NOT NULL,
+  decided_by  INTEGER REFERENCES users(id),
+  decided_at  INTEGER
+);
+CREATE INDEX IF NOT EXISTS picture_proposals_status ON picture_proposals(status, sure, confidence);
 `;
 
 export const now = () => Math.floor(Date.now() / 1000);
@@ -185,6 +206,9 @@ function migrate(db) {
   const backupCols = new Set(db.prepare('PRAGMA table_info(backups)').all().map((c) => c.name));
   if (!backupCols.has('last_renumber_id')) db.exec('ALTER TABLE backups ADD COLUMN last_renumber_id INTEGER NOT NULL DEFAULT 0');
   if (!backupCols.has('last_choice_id')) db.exec('ALTER TABLE backups ADD COLUMN last_choice_id INTEGER NOT NULL DEFAULT 0');
+  const gatherCols = new Set(db.prepare('PRAGMA table_info(gather_proposals)').all().map((c) => c.name));
+  if (!gatherCols.has('score')) db.exec('ALTER TABLE gather_proposals ADD COLUMN score REAL');
+  if (!gatherCols.has('sure')) db.exec('ALTER TABLE gather_proposals ADD COLUMN sure INTEGER NOT NULL DEFAULT 0');
   const signCols = new Set(db.prepare('PRAGMA table_info(signs)').all().map((c) => c.name));
   if (!signCols.has('country_count')) {
     db.exec('ALTER TABLE signs ADD COLUMN country_count INTEGER NOT NULL DEFAULT 0');

@@ -28,6 +28,62 @@ function checkGatherable(ctx, refs) {
 
 const same = (a, b) => [...a].sort().join('|') === [...b].sort().join('|');
 
+/** Accept or reject a pending gathering proposal (moderators). On acceptance, `only` (a subset of its signs, at
+ *  least two) leaves the others out. A sign deleted or changed since refuses it: the proposal stays pending. */
+export function decideGather(ctx, user, id, status, { only = null } = {}) {
+  const p = ctx.db.prepare('SELECT p.*, u.display_name AS proposer FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.id=?').get(id);
+  if (!p) throw new ApiError(404, 'not_found', 'No such proposal.');
+  if (p.status !== 'pending') throw new ApiError(409, 'not_pending', 'This proposal was already decided.');
+  let refs = JSON.parse(p.signs);
+  if (only) {
+    if (!only.every((r) => refs.includes(r))) throw new ApiError(400, 'invalid_selection', 'Choose among the signs of the proposal.');
+    if (new Set(only).size < 2) throw new ApiError(400, 'nothing_to_gather', 'Keep at least two signs to gather.');
+    refs = [...new Set(only)];
+  }
+  let result = { id: p.id, status };
+  transaction(ctx.db, () => {
+    if (status === 'accepted') {
+      checkGatherable(ctx, refs); // again: the signs may have changed since
+      const ts = now();
+      const by = p.proposed_by === null ? 'the automatic comparison' : p.proposer ?? 'a deleted account';
+      const note = `Proposed by ${by}${p.comment ? `: ${p.comment}` : ''}`;
+      const g = gatherSigns(ctx, user, refs, { ts, comment: note });
+      const renamed = renumberOthers(ctx.db, g.letters, { userId: user.id, ts });
+      result = { ...result, reference: renamed.get(g.into) ?? g.into, gathered: g.gathered };
+    }
+    ctx.db.prepare('UPDATE gather_proposals SET status=?, decided_by=?, decided_at=? WHERE id=?').run(status, user.id, now(), p.id);
+  });
+  return result;
+}
+
+/** The signs of a proposal as cards: the one the others join first (null if they cannot be gathered any more). */
+export function gatherCards(ctx, refs) {
+  let order = null;
+  try { order = checkGatherable(ctx, refs).map((r) => r.reference); } catch { /* shown as it is, with why */ }
+  return (order ?? refs).map((reference) => {
+    const row = ctx.db.prepare('SELECT category, data, deleted FROM signs WHERE reference=?').get(reference);
+    if (!row) return { reference, missing: true };
+    const e = JSON.parse(row.data);
+    return {
+      reference, category: row.category, name: e.name ?? {}, deleted: Boolean(row.deleted),
+      countries: jurisdictionsOf(e).size, image: coverPicture(ctx, reference, e)?.url ?? null,
+    };
+  });
+}
+
+/** Queue a gathering found by the tools (no proposer) unless the same signs already wait or were refused. */
+export const setKey = (refs) => [...refs].sort().join('|');
+/** Keys of the sets of signs that already wait or were refused (see queueGather). */
+export const knownGathers = (db) => new Set(db.prepare("SELECT signs FROM gather_proposals WHERE status IN ('pending', 'rejected')").all().map((p) => setKey(JSON.parse(p.signs))));
+
+export function queueGather(ctx, refs, { score = null, sure = false, comment = '', known = knownGathers(ctx.db) } = {}) {
+  if (known.has(setKey(refs))) return false;
+  known.add(setKey(refs));
+  ctx.db.prepare('INSERT INTO gather_proposals (signs, comment, proposed_by, created_at, score, sure) VALUES (?,?,NULL,?,?,?)')
+    .run(JSON.stringify(refs), String(comment).slice(0, 2000), now(), score, sure ? 1 : 0);
+  return true;
+}
+
 export function registerProposalRoutes(router) {
   router.add('POST', '/api/v1/gather-proposals', async (ctx) => {
     const user = requireUser(ctx);
@@ -70,23 +126,7 @@ export function registerProposalRoutes(router) {
 
   const decide = (status) => (ctx) => {
     const user = requireUser(ctx, 'moderator');
-    const p = ctx.db.prepare('SELECT p.*, u.display_name AS proposer FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.id=?').get(Number(ctx.params.id));
-    if (!p) throw new ApiError(404, 'not_found', 'No such proposal.');
-    if (p.status !== 'pending') throw new ApiError(409, 'not_pending', 'This proposal was already decided.');
-    const refs = JSON.parse(p.signs);
-    let result = { id: p.id, status };
-    transaction(ctx.db, () => {
-      if (status === 'accepted') {
-        checkGatherable(ctx, refs); // again: the signs may have changed since
-        const ts = now();
-        const note = `Proposed by ${p.proposer ?? 'a deleted account'}${p.comment ? `: ${p.comment}` : ''}`;
-        const g = gatherSigns(ctx, user, refs, { ts, comment: note });
-        const renamed = renumberOthers(ctx.db, g.letters, { userId: user.id, ts });
-        result = { ...result, reference: renamed.get(g.into) ?? g.into, gathered: g.gathered };
-      }
-      ctx.db.prepare('UPDATE gather_proposals SET status=?, decided_by=?, decided_at=? WHERE id=?').run(status, user.id, now(), p.id);
-    });
-    send(ctx, 200, result);
+    send(ctx, 200, decideGather(ctx, user, Number(ctx.params.id), status));
   };
   router.add('POST', '/api/v1/gather-proposals/:id/accept', decide('accepted'));
   router.add('POST', '/api/v1/gather-proposals/:id/reject', decide('rejected'));

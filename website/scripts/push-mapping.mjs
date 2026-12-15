@@ -53,11 +53,10 @@ try {
     `runuser -u panomatix -- /opt/node-24/bin/node server/cli.js apply-mapping ${q(remote)} --report=${q(`${remote}.report`)}${dryRun ? ' --dry-run' : ''}`,
     dryRun ? null : `systemctl restart ${q(service)}`,
   ].filter(Boolean).join(' && ');
-  // the report is written by the service account: /tmp is shared, then read back and removed
-  const outcome = `${run}; status=$?; echo '@@REPORT@@'; cat ${q(`${remote}.report`)} 2>/dev/null; rm -f ${q(remote)} ${q(`${remote}.report`)}; exit $status`;
-  const out = execFileSync('ssh', [...ssh, env.DEPLOY_HOST, outcome], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
-  const [log, report] = out.split('@@REPORT@@\n');
-  process.stdout.write(log);
+  console.log(dryRun ? 'Checking each one against the live database…' : 'Importing…');
+  // the server's lines are shown as they come
+  execFileSync('ssh', [...ssh, '-o', 'ConnectTimeout=20', env.DEPLOY_HOST, run], { stdio: ['ignore', 'inherit', 'inherit'], timeout: 600_000 });
+  const report = execFileSync('ssh', [...ssh, env.DEPLOY_HOST, `cat ${q(`${remote}.report`)}; rm -f ${q(remote)} ${q(`${remote}.report`)}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   if (!dryRun && report?.trim()) {
     const { outcomes } = JSON.parse(report);
     const at = new Date().toISOString();

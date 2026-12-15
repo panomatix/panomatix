@@ -7,6 +7,7 @@ import { ImageIndex, ViennaIndex } from './images.js';
 import { renumberOthers } from './renumber.js';
 import { gatherOrder, gatherSigns } from './routes/designs.js';
 import { loadRow, writable } from './routes/units.js';
+import { knownGathers, queueGather } from './routes/proposals.js';
 import { knownCountryCodes } from './app.js';
 
 const MAX_PROPOSED = 30; // as for a proposal made on the site
@@ -93,5 +94,35 @@ export function applyGathering(db, config, plan, { dryRun = false, log = () => {
   } catch (err) {
     if (!(err instanceof DryRun)) throw err;
   }
+  return result;
+}
+
+/** Put a plan of tools/gather on the To review page instead of applying it: every group (the sure ones marked
+ *  sure) and every likely one becomes a pending proposal, unless the same signs already wait or were refused.
+ *  Returns {added, skipped}. */
+export function queuePlan(ctx, plan) {
+  if (!Array.isArray(plan?.groups) || !Array.isArray(plan?.proposals)) throw new Error('Not a plan of tools/gather (groups, proposals).');
+  const result = { added: 0, skipped: 0 };
+  transaction(ctx.db, () => {
+    const find = finder(ctx.db);
+    const known = knownGathers(ctx.db);
+    const take = (p, sure) => {
+      const refs = [...new Set(p.signs.map(find))];
+      if (refs.some((r) => !r) || refs.length < 2 || refs.length > MAX_PROPOSED) { result.skipped += 1; return; }
+      try {
+        const rows = refs.map((r) => loadRow(ctx, r));
+        rows.forEach((row) => writable(row, undefined));
+        gatherOrder(rows);
+      } catch {
+        result.skipped += 1;
+        return;
+      }
+      const why = sure ? 'Same sign' : `Likely the same sign${p.why?.length ? `; to check: ${p.why.join(', ')}` : ''}`;
+      if (queueGather(ctx, refs, { score: p.score ?? null, sure, comment: `${why} (score ${p.score})`, known })) result.added += 1;
+      else result.skipped += 1;
+    };
+    plan.groups.forEach((g) => take(g, true));
+    plan.proposals.forEach((p) => take(p, false));
+  });
   return result;
 }
