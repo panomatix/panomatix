@@ -10,19 +10,28 @@
 //   GET  /api/v1/signs/{ref}/reorganize-analysis
 //        the national signs of this sign that fit another sign of the category better (to move with
 //        POST …/units/move).
+//        and `signs` (national signs filed in a design of another look, read from their pictures; `?scope=category`:
+//        every sign of the category, within 20 s) to move with
+//   POST /api/v1/signs/{ref}/reorganize {version, moves: [{loc, jur, design: index|"new", labels?}], comment?} (moderators;
+//        the national signs leaving for the same new look share one new design).
 //   POST /api/v1/signs/{ref}/graft {version, items: [{from, version?, assignments: [{loc, jur, design}]}], comment?}
 //        (moderators) move the national signs of each `from` into this sign, as merge does (design: an index of
 //        this sign or "new"); a sign left without any country is deleted (restorable); the OTHER signs are
 //        renumbered once at the end.
+import path from 'node:path';
 import { now, transaction } from '../db.js';
-import { labelsKey } from '../images.js';
+import { labelsKey, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
 import { designNumbers } from '../design-order.js';
 import { UNCLASSIFIED, designSuggestions, isConvention, isOfficialDesign, jurisdictionsOf, lookScore, meanings, mergeNational, nameMeaning, similarDesigns, textMeaning, wordScore } from './designs.js';
 import { textSimilarity } from '../meaning-vectors.js';
-import { firstImage, loadRow, pickLabels } from './units.js';
+import { pictureLook } from '../picture-look.js';
+import { store } from './designs.js';
+import { newDesignFrom, place } from '../changeset.js';
+import { cleanComment, container, firstImage, loadRow, pickLabels, pruneEmptyOtherDesigns, writable } from './units.js';
+import fs from 'node:fs';
 
 const MIN_MEANING = 0.5; // below: nothing is said
 const LIKELY = 0.75;
@@ -136,6 +145,127 @@ export function mergeSuggestions(ctx, reference, entry) {
   return out.sort((a, b) => b.look - a.look).slice(0, 12);
 }
 
+// --- national signs filed in a design of another look ----------------------------------------------------
+
+// colours a picture reading cannot tell apart reliably: yellow from orange, white from light grey
+const warm = new Set(['yellow', 'orange']);
+const pale = new Set(['white', 'grey']);
+const sameColour = (a, b) => a === b || (warm.has(a) && warm.has(b)) || (pale.has(a) && pale.has(b));
+const looks = new Map(); // picture -> {mtime, look}
+
+/** The look read from the picture of a national sign: {file, url, look} or null (no picture, unreadable). */
+async function unitPicture(ctx, unit) {
+  for (const lang of Object.values(unit.languages ?? {})) {
+    for (const code of lang.codes ?? []) {
+      const rel = ctx.images.lookup(code)[0];
+      if (!rel) continue;
+      const file = path.join(ctx.config.imagesDir, rel);
+      let mtime;
+      try { mtime = fs.statSync(file).mtimeMs; } catch { continue; }
+      let hit = looks.get(file);
+      if (!hit || hit.mtime !== mtime) { hit = { mtime, look: await pictureLook(file) }; looks.set(file, hit); }
+      return hit.look ? { url: mediaUrl(rel), look: hit.look, code } : null;
+    }
+  }
+  return null;
+}
+
+/** National signs of this sign whose picture shows another background colour (or shape) than the design they are
+ *  filed in: each goes to the design of the sign with that look, or to a new design with the look read from the
+ *  picture (several new designs when several looks). A reading from a picture is rough: the moderator checks. */
+export async function designMoves(ctx, reference, entry) {
+  const designs = entry.officialSign?.designs ?? [];
+  const number = designNumbers(ctx, reference, entry);
+  const out = [];
+  for (const [i, d] of designs.entries()) {
+    for (const [jur, unit] of Object.entries(d.jurisdictions ?? {})) {
+      const pic = await unitPicture(ctx, unit);
+      const read = pic?.look;
+      if (!read?.background_color || !d.background_color) continue;
+      const wrongColour = !sameColour(read.background_color, d.background_color);
+      const wrongShape = read.shape && d.shape && read.shape !== d.shape;
+      if (!wrongColour && !wrongShape) continue;
+      // the background read in the colour of the design's border: most likely the border itself, read too far in
+      if (wrongColour && sameColour(read.background_color, d.border_color)) continue;
+      const fit = designs.findIndex((x, k) => k !== i && sameColour(x.background_color, read.background_color) && (!read.shape || !x.shape || x.shape === read.shape));
+      if (fit < 0 && !wrongColour) continue; // a shape read alone never makes a design
+      const labels = pickLabels({ ...d, shape: read.shape ?? d.shape, background_color: read.background_color, border_color: read.border_color ?? d.border_color, symbol_color: read.symbol_color ?? d.symbol_color });
+      out.push({
+        loc: `d${i}`, jur, country_code: unit.countryCode, code: pic.code, image: pic.url,
+        from: { design: i, number: number(i), labels: pickLabels(d) }, read,
+        target: fit >= 0 ? { design: fit, kind: 'existing', number: number(fit), labels: pickLabels(designs[fit]) } : { design: 'new', kind: 'new', labels },
+      });
+    }
+  }
+  return out;
+}
+
+/** The designs of a sign as the dialog lists them (in the order shown). */
+function designList(ctx, reference, entry) {
+  const number = designNumbers(ctx, reference, entry);
+  return (entry.officialSign?.designs ?? []).map((d, i) => ({ design: i, number: number(i), labels: pickLabels(d) })).sort((a, b) => a.number - b.number);
+}
+
+/** The same for every sign of the category of `reference` (its letter: the Convention signs and the OTHER ones),
+ *  within a time budget; `complete` says whether every sign was looked at. */
+async function categoryMoves(ctx, reference, entry, { budgetMs = 20000 } = {}) {
+  const letter = letterOf(entry.category);
+  if (!/^[A-H]$/.test(letter)) return { signs: [], complete: true };
+  const rows = ctx.db.prepare('SELECT reference, version, data FROM signs WHERE deleted=0 AND category IN (?, ?) ORDER BY sort_key').all(letter, `OTHER-${letter}`);
+  const t0 = Date.now();
+  const signs = [];
+  let complete = true;
+  for (const row of rows) {
+    if (Date.now() - t0 > budgetMs) { complete = false; break; }
+    const e = JSON.parse(row.data);
+    const moves = await designMoves(ctx, row.reference, e);
+    if (moves.length) signs.push({ reference: row.reference, version: row.version, name: e.name ?? {}, designs: designList(ctx, row.reference, e), moves });
+  }
+  return { signs, complete };
+}
+
+/** Apply the moves of one sign: {loc, jur, design: index | "new", labels?}; the national signs leaving for the same
+ *  new look share one new design. An OTHER sign's empty designs go. */
+export function applyDesignMoves(ctx, user, reference, moves, { version, comment, ts }) {
+  const row = loadRow(ctx, reference);
+  writable(row, version);
+  const entry = JSON.parse(row.data);
+  const created = new Map(); // look -> index
+  const lines = [];
+  const picked = moves.map((m) => {
+    if (!m || typeof m.jur !== 'string') throw new ApiError(400, 'invalid_move', 'Each move needs loc, jur and design.');
+    const { c } = container(entry, m.loc);
+    const data = c.jurisdictions[m.jur];
+    if (!data) throw new ApiError(404, 'not_found', `${m.jur} has no national sign in ${m.loc} of ${reference}.`);
+    return { ...m, c, data };
+  });
+  for (const m of picked) {
+    let index = m.design;
+    if (index === 'new') {
+      const fresh = newDesignFrom(pickLabels(m.labels ?? {}), null);
+      const key = labelsKey(fresh);
+      const have = entry.officialSign.designs.findIndex((d) => labelsKey(d) === key);
+      if (have >= 0) index = have;
+      else {
+        if (!created.has(key)) { entry.officialSign.designs.push(fresh); created.set(key, entry.officialSign.designs.length - 1); }
+        index = created.get(key);
+      }
+    }
+    const dest = Number.isInteger(index) ? entry.officialSign.designs[index] : null;
+    if (!dest) throw new ApiError(400, 'unknown_design', `${reference} has no design ${Number(index) + 1}.`);
+    if (m.loc === `d${index}`) continue;
+    delete m.c.jurisdictions[m.jur];
+    place(dest, m.jur, m.data);
+    lines.push(`${Object.values(m.data.languages ?? {})[0]?.code ?? m.jur} → ${index}`);
+  }
+  if (!lines.length) throw new ApiError(400, 'nothing_to_move', 'Nothing to move.');
+  const removed = pruneEmptyOtherDesigns(entry);
+  const no = designNumbers(ctx, reference, entry);
+  const text = lines.map((l) => l.replace(/→ (\d+)$/, (_, k) => `→ design ${no(Number(k))}`)).join(', ');
+  store(ctx, row, entry, { userId: user.id, ts, comment: `${cleanComment(comment) ? `${cleanComment(comment)} — ` : ''}Filed in the design of their look: ${text}${removed.length ? ` (${removed.length} empty design(s) removed)` : ''}`.slice(0, 2000) });
+  return { moved: lines.length, new_designs: created.size };
+}
+
 const OWN_FIT = 0.5; // a national sign that fits its sign less than this may be misplaced
 const BETTER_FIT = 0.9; // and one that fits another sign of the category this well (words only: left and right differ)
 const MAX_MOVES = 80;
@@ -199,9 +329,26 @@ export function reorganizeSuggestions(ctx, reference, entry) {
 
 export function registerGraftRoutes(router) {
   // The national signs of this sign that fit another sign of the category better (see reorganizeSuggestions).
-  router.add('GET', '/api/v1/signs/:ref/reorganize-analysis', (ctx) => {
+  router.add('GET', '/api/v1/signs/:ref/reorganize-analysis', async (ctx) => {
     const row = loadRow(ctx, ctx.params.ref);
-    send(ctx, 200, { items: reorganizeSuggestions(ctx, row.reference, JSON.parse(row.data)) });
+    const entry = JSON.parse(row.data);
+    const whole = ctx.query.get('scope') === 'category';
+    send(ctx, 200, {
+      items: whole ? [] : reorganizeSuggestions(ctx, row.reference, entry),
+      ...(whole ? await categoryMoves(ctx, row.reference, entry) : { signs: [{ reference: row.reference, version: row.version, name: entry.name ?? {}, designs: designList(ctx, row.reference, entry), moves: await designMoves(ctx, row.reference, entry) }], complete: true }),
+    });
+  });
+
+  router.add('POST', '/api/v1/signs/:ref/reorganize', async (ctx) => {
+    const user = requireUser(ctx, 'moderator');
+    const body = await readJson(ctx);
+    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
+    const moves = Array.isArray(body.moves) ? body.moves : [];
+    if (!moves.length || moves.length > 500) throw new ApiError(400, 'nothing_to_move', 'Choose between 1 and 500 national signs.');
+    let result;
+    transaction(ctx.db, () => { result = applyDesignMoves(ctx, user, ctx.params.ref, moves, { version: body.version, comment: body.comment, ts: now() }); });
+    send(ctx, 200, { reference: ctx.params.ref, ...result });
   });
 
   router.add('GET', '/api/v1/signs/:ref/graft-analysis', (ctx) => {

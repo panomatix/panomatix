@@ -23,9 +23,12 @@ puis **Greffer les panneaux cochés**. Un panneau resté sans pays est supprimé
 
 ## Réorganiser et nettoyer les dessins
 
-- **Réorganiser** (page d'un panneau) : liste les panneaux nationaux dont la description correspond mieux à un
-  autre panneau de la même catégorie. Chaque groupe va dans le dessin de même apparence (ou un dessin proche, ou un
-  nouveau). Décochez ce qui ne va pas, puis **Déplacer**. La comparaison se fait par les mots : vérifiez avant de valider.
+- **Réorganiser** (page d'un panneau) : le site lit l'image de chaque panneau national (forme, couleur de fond)
+  et liste ceux qui sont rangés dans un dessin d'une autre apparence, par exemple un panneau à fond vert dans un
+  dessin à fond blanc. Chacun va dans le dessin de son apparence, ou dans un nouveau dessin (un par apparence).
+  **Analyser toute la catégorie** fait la même chose pour tous les panneaux de la catégorie. La lecture est
+  approximative (environ 85 % juste sur le fond) : regardez les vignettes, décochez, puis **Déplacer les cochés**.
+  Plus bas, les panneaux nationaux dont la description correspond mieux à un autre panneau (comparaison par les mots).
 - **Dessins vides (n)** : apparaît quand le panneau a des dessins qu'aucun pays n'utilise et que la Convention ne
   dessine pas. Cochez, puis **Supprimer les dessins cochés** (restaurable depuis l'historique).
 

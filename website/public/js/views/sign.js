@@ -393,11 +393,11 @@ function nearDuplicatesButton(s) {
       },
     }, icon('layers'), t('Analyse the OTHER signs')));
     slot.append(h('button.btn', {
-      type: 'button', title: t('National signs that fit another sign of this category better'),
+      type: 'button', title: t('National signs filed in a design of another look, or that fit another sign of this category better'),
       onclick: async (ev) => {
         const b = ev.currentTarget;
         b.disabled = true;
-        try { openReorganizeDialog(s, (await get(`${signPath(s.data.reference)}/reorganize-analysis`)).items); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
+        try { openReorganizeDialog(s, await get(`${signPath(s.data.reference)}/reorganize-analysis`)); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
       },
     }, icon('layers'), t('Reorganise')));
     const empty = emptyDesigns(s);

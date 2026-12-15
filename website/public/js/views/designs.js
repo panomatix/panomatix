@@ -772,11 +772,53 @@ export function openEmptyDesignsDialog(sign) {
 
 // --- Reorganise the national signs of the category -----------------------------------------------------
 
-/** National signs of this sign that fit another sign of the same category better (moderators): each group goes to
- *  its design of the other sign (or a new one); one group at a time, the page reloads after it. */
-export function openReorganizeDialog(sign, items) {
+/** Reorganise (moderators): the national signs filed in a design of another look than their picture shows (this
+ *  sign, or every sign of its category), each to the design of the sign with that look or to a new design (several
+ *  new designs when several looks); and the national signs that fit another sign of the category better. */
+export function openReorganizeDialog(sign, data) {
   const ref = sign.data.reference;
-  const groups = items.map((g) => {
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const lookShort = (l) => [lookWord(l.shape), lookWord(l.background_color)].filter(Boolean).join(' · ');
+  const signBlock = (b) => {
+    const rows = b.moves.map((m) => {
+      const box = h('input', { type: 'checkbox', checked: true });
+      const sel = h('select', {},
+        b.designs.filter((d) => d.design !== m.from.design).map((d) => h('option', { value: String(d.design) }, `${t('Design {n}', { n: d.number })} — ${lookText(d.labels)}`)),
+        h('option', { value: 'new' }, t('New design ({look})', { look: lookText(m.target.labels) })));
+      sel.value = m.target.design === 'new' ? 'new' : String(m.target.design);
+      return { m, box, sel, el: h('div.graft-place', {}, box,
+        m.image ? h('img', { src: m.image, alt: '', loading: 'lazy' }) : null,
+        h('span.small', {}, flag(m.country_code), ' ', h('code', {}, m.code ?? m.jur), ' · ',
+          t('in design {n} ({look}), the picture shows: {read}', { n: m.from.number, look: lookShort(m.from.labels), read: lookShort(m.read) })),
+        sel) };
+    });
+    const apply = async () => {
+      const moves = rows.filter((r) => r.box.checked).map((r) => ({ loc: r.m.loc, jur: r.m.jur, design: r.sel.value === 'new' ? 'new' : Number(r.sel.value), labels: r.m.target.labels }));
+      if (!moves.length) { toast(t('Tick at least one national sign.'), 'error'); return; }
+      try {
+        const r = await post(`${signPath(b.reference)}/reorganize`, { version: b.version, moves, comment: comment.value });
+        toast(t('{n} national sign(s) filed in their design ({m} new design(s)).', { n: r.moved, m: r.new_designs }));
+        close();
+        navigate(signHref(b.reference));
+      } catch (err) { toast(err.message, 'error'); }
+    };
+    return h('section.merge-group', {},
+      h('div.merge-head', {}, h('div', {}, h('a', { href: signHref(b.reference), target: '_blank' }, h('code.ref', {}, b.reference)), ' — ', displayName(b.name))),
+      rows.map((r) => r.el),
+      h('div.row.end', {}, h('button.btn', { type: 'button', onclick: apply }, t('Move the ticked ones'))));
+  };
+  const looks = h('div');
+  const showLooks = (signs, complete) => looks.replaceChildren(...[
+    ...(signs.some((b) => b.moves.length) ? signs.filter((b) => b.moves.length).map(signBlock) : [h('p.muted', {}, t('Every national sign is in the design of its look.'))]),
+    complete ? null : h('p.small.warn', {}, t('Time limit reached: the analysis stopped before the end of the category. Move these, then run it again.')),
+  ].filter(Boolean));
+  showLooks(data.signs ?? [], data.complete !== false);
+  const wholeBtn = h('button.btn', { type: 'button', onclick: async () => {
+    wholeBtn.disabled = true;
+    looks.replaceChildren(h('p.muted', {}, t('Analysing every sign of the category…')));
+    try { const r = await get(`${signPath(ref)}/reorganize-analysis?scope=category`); showLooks(r.signs, r.complete); } catch (err) { toast(err.message, 'error'); } finally { wholeBtn.disabled = false; }
+  } }, t('Analyse the whole category'));
+  const groups = (data.items ?? []).map((g) => {
     const boxes = g.items.map(() => h('input', { type: 'checkbox', checked: true }));
     const move = async () => {
       const jurs = g.items.filter((_, k) => boxes[k].checked).map((x) => x.jur);
@@ -802,7 +844,13 @@ export function openReorganizeDialog(sign, items) {
       g.to.image ? h('img', { src: g.to.image, alt: '', loading: 'lazy' }) : null);
   });
   const { close } = modal('dialog.wide', t('Reorganise the national signs'),
-    h('p.muted', {}, t('National signs whose description says what another sign of this category means, and hardly what this one means. Check them: the comparison is by words.')),
     h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
-    groups.length ? h('div.gather-list.graft-list', {}, groups) : h('p.muted', {}, t('Nothing to move: every national sign fits its sign.')));
+    h('h3', {}, t('In a design of another look')),
+    h('p.muted', {}, t('The picture of each national sign is read (shape, background colour): one filed in a design of another look goes to the design with its look, or to a new design. The reading is rough: check the pictures.')),
+    h('div.row', {}, wholeBtn),
+    looks,
+    groups.length ? [h('h3', {}, t('Fits another sign better')),
+      h('p.muted', {}, t('National signs whose description says what another sign of this category means, and hardly what this one means. Check them: the comparison is by words.')),
+      h('div.gather-list.graft-list', {}, groups)] : null,
+    h('div.row.end.modal-foot', {}, comment));
 }

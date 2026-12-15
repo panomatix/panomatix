@@ -1251,7 +1251,23 @@ describe('reorganising the national signs of a category', () => {
     const mv = await m.req('POST', '/api/v1/signs/OTHER%3AH9811/units/move', { version: sign.version, from: r[0].loc, jurs: ['belgium'], to: { reference: 'OTHER:H9812', loc: `d${r[0].target.design}` } });
     assert.equal(mv.status, 200, JSON.stringify(mv.data));
     assert.equal((await m.req('GET', '/api/v1/signs/OTHER%3AH9811/reorganize-analysis')).data.items.length, 0);
-    db.prepare("UPDATE signs SET deleted=1 WHERE data LIKE '%Railway level crossing ahead warning%' OR data LIKE '%Steep downhill gradient warning%'").run();
+    // filed by look: two national signs to two new looks, one to an existing design; one new design per look
+    const s2 = (await m.req('GET', '/api/v1/signs/OTHER%3AH9811')).data;
+    const jurs = Object.keys(s2.data.officialSign.designs[0].jurisdictions);
+    make('OTHER:H9813', 'Steep downhill gradient warning bis', { austria: unit('austria', 'x'), finland: unit('finland', 'x'), norway: unit('norway', 'x') }, true);
+    const s3 = (await m.req('GET', '/api/v1/signs/OTHER%3AH9813')).data;
+    const ro = await m.req('POST', '/api/v1/signs/OTHER%3AH9813/reorganize', { version: s3.version, moves: [
+      { loc: 'd0', jur: 'austria', design: 'new', labels: { shape: 'triangle', background_color: 'yellow', border_color: 'red' } },
+      { loc: 'd0', jur: 'finland', design: 'new', labels: { shape: 'triangle', background_color: 'green' } },
+      { loc: 'd0', jur: 'norway', design: 1 },
+    ] });
+    assert.equal(ro.status, 200, JSON.stringify(ro.data));
+    assert.deepEqual([ro.data.moved, ro.data.new_designs], [3, 2]);
+    const s4 = (await m.req('GET', '/api/v1/signs/OTHER%3AH9813')).data.data.officialSign.designs;
+    assert.equal(s4.length, 3, 'the emptied design goes');
+    assert.deepEqual(s4.map((d) => d.background_color).sort(), ['blue', 'green', 'yellow']);
+    assert.ok(jurs.length >= 1);
+    db.prepare("UPDATE signs SET deleted=1 WHERE data LIKE '%Railway level crossing ahead warning%' OR data LIKE '%Steep downhill gradient warning%'").run(); // H9813 included
   });
 });
 
