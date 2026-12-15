@@ -168,7 +168,8 @@ entities…) is replaced by Commons' own PNG rendering of it.
 
 ## To review (moderators)
 
-One page, **To review** (`#/admin/review`), holds everything waiting for a human decision, one proposal at a time:
+One page, **To review** (`#/admin/review`), holds everything waiting for a human decision, one proposal at a time
+(step-by-step guide in French: [GUIDE-MODERATION.md](GUIDE-MODERATION.md)):
 
 - **gatherings**: signs that are most likely the same sign, proposed by a contributor from a sign page, found
   by **Look for duplicates** (the site compares the signs once, when asked), or added from a plan of `tools/gather`;
