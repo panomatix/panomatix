@@ -21,6 +21,14 @@ Convention qui pourraient en faire partie (même sens, aucun pays en commun) et 
 celui qui a la même apparence, un dessin proche, ou **un nouveau dessin**. Changez ce que vous voulez, cochez,
 puis **Greffer les panneaux cochés**. Un panneau resté sans pays est supprimé (restaurable depuis son historique).
 
+## Réorganiser et nettoyer les dessins
+
+- **Réorganiser** (page d'un panneau) : liste les panneaux nationaux dont la description correspond mieux à un
+  autre panneau de la même catégorie. Chaque groupe va dans le dessin de même apparence (ou un dessin proche, ou un
+  nouveau). Décochez ce qui ne va pas, puis **Déplacer**. La comparaison se fait par les mots : vérifiez avant de valider.
+- **Dessins vides (n)** : apparaît quand le panneau a des dessins qu'aucun pays n'utilise et que la Convention ne
+  dessine pas. Cochez, puis **Supprimer les dessins cochés** (restaurable depuis l'historique).
+
 ## Remplir la file
 
 | Source | Comment |

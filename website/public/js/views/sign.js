@@ -11,7 +11,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
 import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
-import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openGraftDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
+import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, emptyDesigns, openEmptyDesignsDialog, openGraftDialog, openMergeDesignDialog, openReorganizeDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -392,6 +392,16 @@ function nearDuplicatesButton(s) {
         try { { const a = await get(`${signPath(s.data.reference)}/graft-analysis`); openGraftDialog(s, a.items, a); } } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
       },
     }, icon('layers'), t('Analyse the OTHER signs')));
+    slot.append(h('button.btn', {
+      type: 'button', title: t('National signs that fit another sign of this category better'),
+      onclick: async (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        try { openReorganizeDialog(s, (await get(`${signPath(s.data.reference)}/reorganize-analysis`)).items); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
+      },
+    }, icon('layers'), t('Reorganise')));
+    const empty = emptyDesigns(s);
+    if (empty.length) slot.append(h('button.btn', { type: 'button', title: t('Designs no country uses'), onclick: () => openEmptyDesignsDialog(s) }, icon('trash'), t('Empty designs ({n})', { n: empty.length })));
     return slot;
   }
   get(`${signPath(s.data.reference)}/near-duplicates`).then(({ items }) => {

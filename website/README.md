@@ -177,6 +177,12 @@ API: `GET /api/v1/signs/{ref}/graft-analysis`, `POST /api/v1/signs/{ref}/graft`.
 The same dialog lists **designs to merge** (two designs of the sign that look alike or share a national code)
 and **designs to add** (looks the Convention signs of the category use and this sign does not have).
 
+Two more buttons on a sign page (moderators): **Reorganise** lists the national signs whose English description says
+what another sign of the same category means and hardly what this sign means (words only, never the vectors; no
+country of theirs already in the other sign), each group going to the design with the same or a close look, or a new
+one (`GET /api/v1/signs/{ref}/reorganize-analysis`, then `POST …/units/move`, one group at a time); **Empty designs**
+(shown when there are some) proposes removing the designs no country uses and the Convention does not draw.
+
 Meaning is compared by words, and by a small open language model for what the words miss (another language, other
 words): `vectors/meaning-vectors.json` (5.6 MB, 8-bit vectors of the meaning texts) is made once on a computer
 with `npm run meaning-vectors` (needs `pip install tokenizers onnxruntime numpy`; downloads

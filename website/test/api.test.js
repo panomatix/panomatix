@@ -1225,6 +1225,36 @@ describe('grafting OTHER signs into a sign', () => {
   });
 });
 
+describe('reorganising the national signs of a category', () => {
+  test('a national sign that fits another sign better is proposed and moved; empty designs are removed', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const unit = (jur, description) => ({ ...structuredClone(d0.jurisdictions[jur]), description: { en: description } });
+    const make = (reference, name, units, empty = false) => {
+      const e = { ...structuredClone(tpl), reference, category: 'OTHER-H', name: { en: name }, relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), versions: [], jurisdictions: units }];
+      if (empty) e.officialSign.designs.push({ ...structuredClone(d0), background_color: 'blue', shape: 'circle', versions: [], jurisdictions: {} });
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:H9811', 'Steep downhill gradient warning', { austria: unit('austria', 'Steep downhill gradient warning'), belgium: unit('belgium', 'Railway level crossing ahead warning') }, true);
+    make('OTHER:H9812', 'Railway level crossing ahead warning', { norway: unit('norway', 'Railway level crossing ahead warning') });
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    db.exec('DELETE FROM rate_events');
+    const r = (await m.req('GET', '/api/v1/signs/OTHER%3AH9811/reorganize-analysis')).data.items;
+    assert.equal(r.length, 1, JSON.stringify(r));
+    assert.equal(r[0].to.reference, 'OTHER:H9812');
+    assert.deepEqual(r[0].items.map((x) => x.jur), ['belgium']);
+    assert.equal(r[0].target.kind, 'same');
+    const sign = (await m.req('GET', '/api/v1/signs/OTHER%3AH9811')).data;
+    const mv = await m.req('POST', '/api/v1/signs/OTHER%3AH9811/units/move', { version: sign.version, from: r[0].loc, jurs: ['belgium'], to: { reference: 'OTHER:H9812', loc: `d${r[0].target.design}` } });
+    assert.equal(mv.status, 200, JSON.stringify(mv.data));
+    assert.equal((await m.req('GET', '/api/v1/signs/OTHER%3AH9811/reorganize-analysis')).data.items.length, 0);
+    db.prepare("UPDATE signs SET deleted=1 WHERE data LIKE '%Railway level crossing ahead warning%' OR data LIKE '%Steep downhill gradient warning%'").run();
+  });
+});
+
 describe('near-identical OTHER signs', () => {
   test('found by look, countries and meaning; gathered into the classified one with the lowest number', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));

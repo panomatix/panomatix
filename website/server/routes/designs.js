@@ -144,6 +144,23 @@ const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.sl
 const meaningWords = (text) => new Set(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w)).map(stem));
 const places = (e) => [...(e.officialSign?.designs ?? []), ...(e.relatedSigns ?? [])];
 
+/** One text as a meaning ({words, text}), or null when it says nothing (empty, too long, only where a sign is used). */
+export function textMeaning(raw) {
+  const text = cleanText(raw);
+  if (!text || text.length > 200) return null;
+  const words = meaningWords(text);
+  return words.size ? { words, text } : null;
+}
+
+/** The English name of a sign as a meaning, unless it is an automatic one ("Finland sign C14"). */
+export const nameMeaning = (e) => (AUTO_NAME.test(e.name?.en ?? '') ? null : textMeaning(e.name?.en ?? ''));
+
+/** How alike two meanings are, 0 to 1: the share of words they have in common. */
+export const wordScore = (a, b) => {
+  const common = [...a.words].filter((w) => b.words.has(w)).length;
+  return common / (a.words.size + b.words.size - common);
+};
+
 export function meanings(e) {
   const out = new Map(); // words key -> {words, text}
   const add = (raw) => {

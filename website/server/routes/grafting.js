@@ -7,6 +7,9 @@
 //        It also gives `merges` (designs of this sign that look like the same design: merge them with
 //        POST …/designs/{index}/merge) and `additions` (looks the Convention signs of the category use and this sign
 //        does not: add one with POST …/designs).
+//   GET  /api/v1/signs/{ref}/reorganize-analysis
+//        the national signs of this sign that fit another sign of the category better (to move with
+//        POST …/units/move).
 //   POST /api/v1/signs/{ref}/graft {version, items: [{from, version?, assignments: [{loc, jur, design}]}], comment?}
 //        (moderators) move the national signs of each `from` into this sign, as merge does (design: an index of
 //        this sign or "new"); a sign left without any country is deleted (restorable); the OTHER signs are
@@ -17,7 +20,7 @@ import { readJson, send } from '../http.js';
 import { ApiError, rateLimit, requireUser } from '../security.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
 import { designNumbers } from '../design-order.js';
-import { UNCLASSIFIED, designSuggestions, isConvention, isOfficialDesign, jurisdictionsOf, lookScore, meanings, mergeNational, similarDesigns } from './designs.js';
+import { UNCLASSIFIED, designSuggestions, isConvention, isOfficialDesign, jurisdictionsOf, lookScore, meanings, mergeNational, nameMeaning, similarDesigns, textMeaning, wordScore } from './designs.js';
 import { textSimilarity } from '../meaning-vectors.js';
 import { firstImage, loadRow, pickLabels } from './units.js';
 
@@ -35,24 +38,23 @@ const placesOf = (e) => [
   ...(e.relatedSigns ?? []).map((c, i) => ({ loc: `r${i}`, c })),
 ].filter((p) => Object.keys(p.c.jurisdictions ?? {}).length);
 
+/** The design of `entry` a place with the look of `c` joins: the same look, a close one, or "new". */
+function targetIn(entry, number, c) {
+  const designs = entry.officialSign?.designs ?? [];
+  const same = designs.findIndex((d) => labelsKey(d) === labelsKey(c));
+  if (same >= 0) return { design: same, kind: 'same', look: 100, number: number(same) };
+  let best = { look: CLOSE_LOOK - 1e-9, i: -1 };
+  designs.forEach((d, i) => { const look = lookScore(d, c); if (look > best.look) best = { look, i }; });
+  return best.i >= 0 ? { design: best.i, kind: 'close', look: Math.round(best.look * 100), number: number(best.i) } : { design: 'new', kind: 'new', look: 0 };
+}
+
 /** Where each place of `cand` would go in `entry`. */
 function plan(ctx, reference, entry, cand) {
   const number = designNumbers(ctx, reference, entry);
-  const designs = entry.officialSign?.designs ?? [];
-  return placesOf(cand).map(({ loc, c }) => {
-    let target = { design: 'new', kind: 'new', look: 0 };
-    const same = designs.findIndex((d) => labelsKey(d) === labelsKey(c));
-    if (same >= 0) target = { design: same, kind: 'same', look: 100, number: number(same) };
-    else {
-      let best = { look: CLOSE_LOOK - 1e-9, i: -1 };
-      designs.forEach((d, i) => { const look = lookScore(d, c); if (look > best.look) best = { look, i }; });
-      if (best.i >= 0) target = { design: best.i, kind: 'close', look: Math.round(best.look * 100), number: number(best.i) };
-    }
-    return {
-      loc, labels: pickLabels(c), image: firstImage(ctx, c.jurisdictions), target,
-      nationals: Object.entries(c.jurisdictions).map(([jur, d]) => ({ jur, country_code: d.countryCode, code: Object.values(d.languages ?? {})[0]?.code ?? null })),
-    };
-  });
+  return placesOf(cand).map(({ loc, c }) => ({
+    loc, labels: pickLabels(c), image: firstImage(ctx, c.jurisdictions), target: targetIn(entry, number, c),
+    nationals: Object.entries(c.jurisdictions).map(([jur, d]) => ({ jur, country_code: d.countryCode, code: Object.values(d.languages ?? {})[0]?.code ?? null })),
+  }));
 }
 
 export function graftAnalysis(ctx, reference, entry) {
@@ -134,7 +136,74 @@ export function mergeSuggestions(ctx, reference, entry) {
   return out.sort((a, b) => b.look - a.look).slice(0, 12);
 }
 
+const OWN_FIT = 0.5; // a national sign that fits its sign less than this may be misplaced
+const BETTER_FIT = 0.9; // and one that fits another sign of the category this well (words only: left and right differ)
+const MAX_MOVES = 80;
+
+/** National signs of this sign that fit another sign of the same category better: their English description
+ *  says (nearly) what that sign means and hardly what this one means, no country of theirs is already there.
+ *  Words only, on purpose: a move changes the data, and the vectors cannot tell left from right.
+ *  Grouped by target sign and by the design they leave (one move at a time on the site). */
+export function reorganizeSuggestions(ctx, reference, entry) {
+  const letter = letterOf(entry.category);
+  if (!/^[A-H]$/.test(letter) || (!reference.startsWith('OTHER:') && !isConvention(reference))) return [];
+  const own = []; // meanings of this sign, each with where it comes from
+  const name = nameMeaning(entry);
+  if (name) own.push({ ...name, src: 'name' });
+  const units = [];
+  for (const { loc, c } of placesOf(entry)) {
+    for (const [jur, u] of Object.entries(c.jurisdictions)) {
+      const m = textMeaning(u.description?.en);
+      if (m) own.push({ ...m, src: `${loc}/${jur}` });
+      units.push({ loc, jur, u, c, m, src: `${loc}/${jur}` });
+    }
+  }
+  const mobile = units.filter((x) => x.m);
+  if (!mobile.length) return [];
+  const fits = new Map(mobile.map((x) => [x.src, Math.max(0, ...own.filter((o) => o.src !== x.src).map((o) => wordScore(x.m, o)))]));
+  const lone = mobile.filter((x) => fits.get(x.src) < OWN_FIT);
+  if (!lone.length) return [];
+  const rows = ctx.db.prepare('SELECT reference, data FROM signs WHERE deleted=0 AND category IN (?, ?) AND reference<>?').all(letter, `OTHER-${letter}`, reference);
+  const best = new Map(); // src -> {score, row, entry}
+  for (const row of rows) {
+    const e = JSON.parse(row.data);
+    const jurs = jurisdictionsOf(e);
+    const ms = meanings(e);
+    if (!ms.length) continue;
+    for (const x of lone) {
+      if (jurs.has(x.jur)) continue;
+      const score = Math.max(...ms.map((m) => wordScore(x.m, m)));
+      const now = best.get(x.src);
+      if (score >= BETTER_FIT && (!now || score > now.score || (score === now.score && isConvention(row.reference) && !isConvention(now.row.reference)))) best.set(x.src, { score, row, e });
+    }
+  }
+  const groups = new Map();
+  for (const x of lone) {
+    const b = best.get(x.src);
+    if (!b) continue;
+    const key = `${b.row.reference}|${x.loc}`;
+    let g = groups.get(key);
+    if (!g) {
+      const number = designNumbers(ctx, b.row.reference, b.e);
+      g = {
+        loc: x.loc, labels: pickLabels(x.c), from_image: firstImage(ctx, x.c.jurisdictions),
+        to: { reference: b.row.reference, name: b.e.name ?? {}, image: (isConvention(b.row.reference) ? ctx.vienna.main(b.row.reference) : null) ?? firstImage(ctx, (b.e.officialSign?.designs ?? [])[0]?.jurisdictions) },
+        target: targetIn(b.e, number, x.c), items: [],
+      };
+      groups.set(key, g);
+    }
+    g.items.push({ jur: x.jur, country_code: x.u.countryCode, code: Object.values(x.u.languages ?? {})[0]?.code ?? null, text: x.m.text, fit_here: Math.round(fits.get(x.src) * 100), fit_there: Math.round(b.score * 100) });
+  }
+  return [...groups.values()].sort((a, b) => b.items.length - a.items.length).slice(0, MAX_MOVES);
+}
+
 export function registerGraftRoutes(router) {
+  // The national signs of this sign that fit another sign of the category better (see reorganizeSuggestions).
+  router.add('GET', '/api/v1/signs/:ref/reorganize-analysis', (ctx) => {
+    const row = loadRow(ctx, ctx.params.ref);
+    send(ctx, 200, { items: reorganizeSuggestions(ctx, row.reference, JSON.parse(row.data)) });
+  });
+
   router.add('GET', '/api/v1/signs/:ref/graft-analysis', (ctx) => {
     const row = loadRow(ctx, ctx.params.ref);
     const entry = JSON.parse(row.data);

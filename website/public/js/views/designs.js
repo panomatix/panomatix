@@ -735,3 +735,74 @@ export function openGraftDialog(sign, items, { merges = [], additions = [] } = {
     h('div.row.end.modal-foot', {}, comment, items.length ? h('button.btn.primary', { type: 'button', onclick: submit }, t('Graft the ticked signs')) : null));
   refresh();
 }
+
+// --- Empty designs -----------------------------------------------------------------------------------
+
+/** Indexes of the designs of a sign no country uses and the Convention does not draw: the ones to propose for
+ *  removal. */
+export const emptyDesigns = (sign) => (sign.data.officialSign?.designs ?? [])
+  .map((d, i) => i)
+  .filter((i) => !Object.keys(sign.data.officialSign.designs[i].jurisdictions ?? {}).length && (!sign.data.reference.startsWith('VIENNA') || isUnofficial(sign, i)));
+
+/** Propose the removal of the designs no country uses (moderators): tick, delete. */
+export function openEmptyDesignsDialog(sign) {
+  const ref = sign.data.reference;
+  const designs = sign.data.officialSign.designs;
+  const list = emptyDesigns(sign);
+  const boxes = list.map(() => h('input', { type: 'checkbox', checked: true }));
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const chosen = list.filter((_, k) => boxes[k].checked).sort((a, b) => b - a); // from the last: the others keep their index
+    if (!chosen.length) { toast(t('Tick the designs to remove.'), 'error'); return; }
+    if (!(await confirmDialog(t('Remove {n} empty design(s)? They can be restored from the history of the sign.', { n: chosen.length })))) return;
+    try {
+      let version = sign.version;
+      for (const i of chosen) version = (await del(`${signPath(ref)}/designs/${i}`, { version, comment: comment.value })).version;
+      toast(t('{n} design(s) removed.', { n: chosen.length }));
+      close();
+      navigate(signHref(ref));
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog', t('Empty designs'),
+    h('p.muted', {}, t('Designs no country uses and the Convention does not draw. Removing them leaves the other designs as they are.')),
+    h('div.gather-list.graft-list', {}, list.map((i, k) => h('label.gather-card', {}, boxes[k],
+      h('span.sug-text', {}, h('strong', {}, t('Design {n}', { n: designNo(sign, i) })), h('span.small.muted', {}, lookText(designs[i])))))),
+    h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Remove the ticked designs'))));
+}
+
+// --- Reorganise the national signs of the category -----------------------------------------------------
+
+/** National signs of this sign that fit another sign of the same category better (moderators): each group goes to
+ *  its design of the other sign (or a new one); one group at a time, the page reloads after it. */
+export function openReorganizeDialog(sign, items) {
+  const ref = sign.data.reference;
+  const groups = items.map((g) => {
+    const boxes = g.items.map(() => h('input', { type: 'checkbox', checked: true }));
+    const move = async () => {
+      const jurs = g.items.filter((_, k) => boxes[k].checked).map((x) => x.jur);
+      if (!jurs.length) { toast(t('Tick at least one national sign.'), 'error'); return; }
+      const to = { reference: g.to.reference, loc: g.target.design === 'new' ? 'new' : `d${g.target.design}`, ...(g.target.design === 'new' ? { labels: g.labels } : {}) };
+      if (!(await confirmDialog(t('Move {n} national sign(s) to {ref}?', { n: jurs.length, ref: g.to.reference })))) return;
+      try {
+        await post(`${signPath(ref)}/units/move`, { version: sign.version, from: g.loc, jurs, to });
+        toast(t('{n} national sign(s) moved.', { n: jurs.length }));
+        close();
+        navigate(signHref(ref));
+      } catch (err) { toast(err.message, 'error'); }
+    };
+    return h('div.gather-card.graft-card', {},
+      g.from_image ? h('img', { src: g.from_image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.sug-text', {},
+        h('span', {}, t('To'), ' ', h('a', { href: signHref(g.to.reference), target: '_blank' }, h('code.ref', {}, g.to.reference)), ' — ', displayName(g.to.name)),
+        h('span.small', {}, g.target.design === 'new' ? t('into a new design ({look})', { look: lookText(g.labels) })
+          : t('into design {n} ({kind})', { n: g.target.number, kind: g.target.kind === 'same' ? t('same look') : t('close look ({p} %)', { p: g.target.look }) })),
+        g.items.map((x, k) => h('label.graft-place', {}, boxes[k],
+          h('span.small', {}, h('code', {}, x.code ?? x.jur), ' « ', x.text, ' » · ', t('fits here {a} %, there {b} %', { a: x.fit_here, b: x.fit_there })))),
+        h('div.row.end', {}, h('button.btn', { type: 'button', onclick: move }, t('Move')))),
+      g.to.image ? h('img', { src: g.to.image, alt: '', loading: 'lazy' }) : null);
+  });
+  const { close } = modal('dialog.wide', t('Reorganise the national signs'),
+    h('p.muted', {}, t('National signs whose description says what another sign of this category means, and hardly what this one means. Check them: the comparison is by words.')),
+    h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
+    groups.length ? h('div.gather-list.graft-list', {}, groups) : h('p.muted', {}, t('Nothing to move: every national sign fits its sign.')));
+}
