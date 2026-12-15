@@ -30,11 +30,13 @@ const same = (a, b) => [...a].sort().join('|') === [...b].sort().join('|');
 
 /** Accept or reject a pending gathering proposal (moderators). On acceptance, `only` (a subset of its signs, at
  *  least two) leaves the others out. A sign deleted or changed since refuses it: the proposal stays pending. */
-export function decideGather(ctx, user, id, status, { only = null } = {}) {
+export function decideGather(ctx, user, id, status, { only = null, leave = null } = {}) {
   const p = ctx.db.prepare('SELECT p.*, u.display_name AS proposer FROM gather_proposals p LEFT JOIN users u ON u.id = p.proposed_by WHERE p.id=?').get(id);
   if (!p) throw new ApiError(404, 'not_found', 'No such proposal.');
   if (p.status !== 'pending') throw new ApiError(409, 'not_pending', 'This proposal was already decided.');
   let refs = JSON.parse(p.signs);
+  // signs left out by their place in the proposal: still right when a renumbering renamed them meanwhile
+  if (leave?.length) only = refs.filter((_, i) => !leave.includes(i));
   if (only) {
     if (!only.every((r) => refs.includes(r))) throw new ApiError(400, 'invalid_selection', 'Choose among the signs of the proposal.');
     if (new Set(only).size < 2) throw new ApiError(400, 'nothing_to_gather', 'Keep at least two signs to gather.');
@@ -61,11 +63,12 @@ export function gatherCards(ctx, refs) {
   let order = null;
   try { order = checkGatherable(ctx, refs).map((r) => r.reference); } catch { /* shown as it is, with why */ }
   return (order ?? refs).map((reference) => {
+    const at = refs.indexOf(reference); // its place in the proposal
     const row = ctx.db.prepare('SELECT category, data, deleted FROM signs WHERE reference=?').get(reference);
-    if (!row) return { reference, missing: true };
+    if (!row) return { reference, at, missing: true };
     const e = JSON.parse(row.data);
     return {
-      reference, category: row.category, name: e.name ?? {}, deleted: Boolean(row.deleted),
+      reference, at, category: row.category, name: e.name ?? {}, deleted: Boolean(row.deleted),
       countries: jurisdictionsOf(e).size, image: coverPicture(ctx, reference, e)?.url ?? null,
     };
   });

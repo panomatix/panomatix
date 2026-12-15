@@ -2128,9 +2128,14 @@ describe('the To review page', () => {
     assert.equal(item.sure, true);
     assert.equal(item.automatic, true);
     assert.equal(item.signs.length, 3);
-    // C left out
-    r = await m.req('POST', `/api/v1/review/gather/${item.id}`, { action: 'accept', signs: ['OTHER:H9901', 'OTHER:H9902'] });
+    // C left out, by its place in the proposal (still right after a renumbering)
+    const before = (await m.req('GET', '/api/v1/review?kind=gather')).data;
+    const left = item.signs.find((s) => !['OTHER:H9901', 'OTHER:H9902'].includes(s.reference));
+    assert.ok(Number.isInteger(left.at));
+    r = await m.req('POST', `/api/v1/review/gather/${item.id}`, { action: 'accept', leave: [left.at] });
     assert.equal(r.status, 200, JSON.stringify(r.data));
+    const after = (await m.req('GET', '/api/v1/review?kind=gather')).data;
+    assert.deepEqual([after.counts.gather, after.done.gather], [before.counts.gather - 1, before.done.gather + 1], 'left and done');
     assert.deepEqual(r.data.gathered, ['OTHER:H9902']);
     assert.equal(db.prepare("SELECT deleted FROM signs WHERE json_extract(data, '$.name.en')='Review C'").get().deleted, 0);
     assert.match(db.prepare('SELECT comment FROM revisions WHERE reference=? ORDER BY id DESC LIMIT 1').get(r.data.reference).comment, /automatic comparison/);

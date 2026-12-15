@@ -56,15 +56,18 @@ function apply(db, moves) {
     if (hit || moves.has(row.reference)) touched.push(row);
   }
   db.exec('PRAGMA defer_foreign_keys = ON');
-  const rename = (from, to) => {
-    db.prepare('UPDATE signs SET reference=? WHERE reference=?').run(to, from);
-    db.prepare('UPDATE sign_codes SET reference=? WHERE reference=?').run(to, from);
-    db.prepare('UPDATE revisions SET reference=? WHERE reference=?').run(to, from);
-  };
-  // two steps: the numbers are swapped among the signs, a new one may still be taken
-  const tmp = new Map([...moves.keys()].map((from, i) => [from, `OTHER:~renumber~${i}`]));
-  for (const [from, t] of tmp) rename(from, t);
-  for (const [from, to] of moves) rename(tmp.get(from), to);
+  // in bulk, through a temporary table (thousands of signs may shift); two steps: the numbers are swapped
+  // among the signs, a new one may still be taken
+  db.exec('CREATE TEMP TABLE IF NOT EXISTS renumber_moves (src TEXT PRIMARY KEY, tmp TEXT UNIQUE, dst TEXT UNIQUE)');
+  db.exec('DELETE FROM temp.renumber_moves');
+  const add = db.prepare('INSERT INTO temp.renumber_moves (src, tmp, dst) VALUES (?,?,?)');
+  let i = 0;
+  for (const [from, to] of moves) add.run(from, `OTHER:~renumber~${i++}`, to);
+  for (const table of ['signs', 'sign_codes', 'revisions']) {
+    db.exec(`UPDATE ${table} SET reference = m.tmp FROM temp.renumber_moves m WHERE ${table}.reference = m.src`);
+    db.exec(`UPDATE ${table} SET reference = m.dst FROM temp.renumber_moves m WHERE ${table}.reference = m.tmp`);
+  }
+  db.exec('DELETE FROM temp.renumber_moves');
   const update = db.prepare('UPDATE signs SET data=?, sort_key=?, search_text=? WHERE reference=?');
   for (const row of touched) {
     const ref = moves.get(row.reference) ?? row.reference;

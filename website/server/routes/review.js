@@ -7,7 +7,8 @@
 //
 //   GET  /api/v1/review?kind=all|gather|picture   the pending ones, surest first (200 at most), and how many
 //   GET  /api/v1/review/lookup?code=fr:A14         where a national code is (to correct a picture proposal)
-//   POST /api/v1/review/gather/{id}  {action: "accept"|"reject", signs?}  signs: only those (≥ 2) are gathered
+//   POST /api/v1/review/gather/{id}  {action: "accept"|"reject", signs?, leave?}  signs: only those (≥ 2) are gathered;
+//                                    leave: the places (0, 1…) in the proposal of the signs left out
 //   POST /api/v1/review/picture/{id} {action: "accept"|"reject", final?}  final: {type, code, with?, main?}
 //   POST /api/v1/review/batches {file}   add a batch: proposals.json of tools/mapping or plan.json of tools/gather
 //   POST /api/v1/review/scan             look for duplicates over the database and add the groups found
@@ -92,6 +93,11 @@ export function registerReviewRoutes(router) {
       gather: ctx.db.prepare("SELECT COUNT(*) n FROM gather_proposals WHERE status='pending'").get().n,
       picture: ctx.db.prepare("SELECT COUNT(*) n FROM picture_proposals WHERE status='pending'").get().n,
     };
+    // already decided (accepted or refused)
+    const done = {
+      gather: ctx.db.prepare("SELECT COUNT(*) n FROM gather_proposals WHERE status<>'pending'").get().n,
+      picture: ctx.db.prepare("SELECT COUNT(*) n FROM picture_proposals WHERE status<>'pending'").get().n,
+    };
     const items = [];
     if (kind !== 'picture') {
       // contributors' proposals first, then the surest
@@ -103,7 +109,7 @@ export function registerReviewRoutes(router) {
     }
     const rank = (x) => (x.kind === 'gather' && !x.automatic ? 2 : 0) + (x.sure ? 1 : 0);
     items.sort((a, b) => rank(b) - rank(a) || (b.score ?? 0) - (a.score ?? 0));
-    send(ctx, 200, { items: items.slice(0, LIMIT), counts });
+    send(ctx, 200, { items: items.slice(0, LIMIT), counts, done });
   });
 
   router.add('GET', '/api/v1/review/lookup', (ctx) => {
@@ -119,7 +125,8 @@ export function registerReviewRoutes(router) {
     rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
     if (!['accept', 'reject'].includes(body?.action)) throw new ApiError(400, 'invalid_action', 'The action is accept or reject.');
     const only = Array.isArray(body.signs) ? body.signs.filter((r) => typeof r === 'string') : null;
-    send(ctx, 200, decideGather(ctx, user, Number(ctx.params.id), body.action === 'accept' ? 'accepted' : 'rejected', { only }));
+    const leave = Array.isArray(body.leave) ? body.leave.filter(Number.isInteger) : null;
+    send(ctx, 200, decideGather(ctx, user, Number(ctx.params.id), body.action === 'accept' ? 'accepted' : 'rejected', { only, leave }));
   });
 
   router.add('POST', '/api/v1/review/picture/:id', async (ctx) => {

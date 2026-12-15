@@ -59,21 +59,57 @@ export async function viewReview() {
     return h('p', {}, t('You must be signed in.'));
   }
   let kind = 'all';
-  let data = { items: [], counts: { gather: 0, picture: 0 } };
+  let data = { items: [], counts: { gather: 0, picture: 0 }, done: { gather: 0, picture: 0 } };
   let pos = 0;
+  // decisions are sent one after the other in the background: the next proposal shows at once
+  let queue = Promise.resolve();
+  let sending = 0;
+  const inFlight = new Set(); // "kind:id" decided here, not yet confirmed
+  const decidedHere = { gather: 0, picture: 0 };
+  const keyOf = (x) => `${x.kind}:${x.id}`;
   const tabs = h('div.tabs', { role: 'tablist' });
   const bulk = h('button.btn', { type: 'button', onclick: () => acceptSure() });
   const stage = h('div.rv-stage');
   const progress = h('span.muted.small');
+  const tally = h('span.small.rv-tally');
 
   const load = async () => {
     data = await get(`/api/v1/review?kind=${kind}`);
+    data.items = data.items.filter((x) => !inFlight.has(keyOf(x)));
     pos = Math.min(pos, Math.max(0, data.items.length - 1));
     draw();
   };
 
+  // the list read again quietly (counts, more proposals), the one on screen kept on screen
+  let refreshing = false;
+  let sinceRefresh = 0;
+  const refresh = async () => {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      const shown = data.items[pos] && keyOf(data.items[pos]);
+      const k = kind;
+      const fresh = await get(`/api/v1/review?kind=${k}`);
+      if (k !== kind) return;
+      fresh.items = fresh.items.filter((x) => !inFlight.has(keyOf(x)));
+      data = fresh;
+      const i = data.items.findIndex((x) => keyOf(x) === shown);
+      if (i >= 0) { pos = i; drawTabs(); } else { pos = Math.min(pos, Math.max(0, data.items.length - 1)); draw(); }
+    } catch { /* the next decision tries again */ } finally { refreshing = false; }
+  };
+
   const drawTabs = () => {
     const c = data.counts;
+    const d = data.done ?? { gather: 0, picture: 0 };
+    const kinds = kind === 'all' ? ['gather', 'picture'] : [kind];
+    const left = kinds.reduce((n, k) => n + c[k], 0);
+    const made = kinds.reduce((n, k) => n + d[k], 0);
+    const mine = kinds.reduce((n, k) => n + decidedHere[k], 0);
+    tally.replaceChildren(...[
+      h('b', {}, t('{n} left', { n: left })), ' · ',
+      t('{n} done', { n: made }),
+      mine ? h('span.muted', {}, ` (${t('{n} in this session', { n: mine })})`) : null,
+      sending ? h('span.muted', {}, ` · ${t('saving {n}…', { n: sending })}`) : null].filter(Boolean));
     const tab = (k, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(kind === k), onclick: () => { kind = k; pos = 0; load(); } }, label);
     tabs.replaceChildren(
       tab('all', t('All ({n})', { n: c.gather + c.picture })),
@@ -84,16 +120,56 @@ export async function viewReview() {
     bulk.disabled = !sure;
   };
 
-  // after a decision: the list is read again, the next one comes in its place
-  const done = (msg) => { toast(msg); load(); };
+  // a decision: the proposal leaves the list at once, the next one comes in its place; the server is told in
+  // the background (in order). A failure puts it back.
+  const decide = (item, action, extra = {}) => {
+    const key = keyOf(item);
+    if (inFlight.has(key)) return;
+    inFlight.add(key);
+    const at = data.items.indexOf(item);
+    if (at >= 0) data.items.splice(at, 1);
+    if (at >= 0 && at < pos) pos -= 1;
+    pos = Math.min(pos, Math.max(0, data.items.length - 1));
+    data.counts[item.kind] = Math.max(0, data.counts[item.kind] - 1);
+    data.done[item.kind] += 1;
+    decidedHere[item.kind] += 1;
+    sending += 1;
+    draw();
+    window.scrollTo({ top: 0 });
+    queue = queue.then(async () => {
+      try {
+        const r = await post(`/api/v1/review/${item.kind}/${item.id}`, { action, ...extra });
+        if (action === 'reject') toast(t('Refused: nothing changed.'));
+        else if (item.kind === 'gather') {
+          toast(t('Gathered into {ref}.', { ref: r.reference }));
+          // the signs that joined are gone: the other proposals naming them show it
+          const gone = new Set(r.gathered ?? []);
+          for (const x of data.items) if (x.kind === 'gather') for (const sg of x.signs) if (gone.has(sg.reference)) sg.deleted = true;
+        } else toast(r.added ? t('{code} added to {ref}.', { code: r.code, ref: r.reference }) : t('Picture added to {code}.', { code: r.code }));
+      } catch (err) {
+        toast(`${item.kind === 'gather' ? t('Gathering') : t('Picture')} #${item.id}: ${err.message}`, 'error');
+        data.done[item.kind] -= 1;
+        decidedHere[item.kind] -= 1;
+        data.counts[item.kind] += 1;
+        if (!err.status || err.status >= 500 || err.status === 429) data.items.splice(pos + 1, 0, item); // to try again
+      } finally {
+        inFlight.delete(key);
+        sending -= 1;
+        drawTabs();
+        // read the list again when it runs short, and now and then for the counts of the others' work
+        sinceRefresh += 1;
+        if (!sending && (data.items.length - pos < 5 || sinceRefresh >= 25)) { sinceRefresh = 0; refresh(); }
+      }
+    });
+  };
 
-  const decide = async (item, action, extra = {}) => {
-    try {
-      const r = await post(`/api/v1/review/${item.kind}/${item.id}`, { action, ...extra });
-      if (action === 'reject') done(t('Refused: nothing changed.'));
-      else if (item.kind === 'gather') done(t('Gathered into {ref}.', { ref: r.reference }));
-      else done(r.added ? t('{code} added to {ref}.', { code: r.code, ref: r.reference }) : t('Picture added to {code}.', { code: r.code }));
-    } catch (err) { toast(err.message, 'error'); }
+  /** The pictures of the next proposal, loaded beforehand. */
+  const preload = () => {
+    const next = data.items[pos + 1];
+    if (!next) return;
+    const urls = next.kind === 'gather' ? next.signs.map((x) => x.image)
+      : [next.image, next.proposal?.target?.picture, ...(next.alternatives ?? []).map((a) => a.target?.picture)];
+    for (const u of urls) if (u) { const im = new Image(); im.src = u; }
   };
 
   const gatherView = (item) => {
@@ -102,7 +178,8 @@ export async function viewReview() {
     const broken = item.signs.some((s) => s.missing || s.deleted);
     const accept = () => {
       if (keep.size < 2 || !keep.has(into.reference)) { toast(t('Keep at least two signs, the first one included.'), 'error'); return; }
-      decide(item, 'accept', keep.size < item.signs.length ? { signs: [...keep] } : {});
+      const leave = item.signs.filter((x) => !keep.has(x.reference) && Number.isInteger(x.at)).map((x) => x.at);
+      decide(item, 'accept', leave.length ? { leave } : keep.size < item.signs.length ? { signs: [...keep] } : {});
     };
     const box = (s) => {
       const input = h('input', { type: 'checkbox', checked: true, title: t('Untick to leave this sign out') });
@@ -211,6 +288,7 @@ export async function viewReview() {
     current = item.kind === 'gather' ? gatherView(item) : pictureView(item);
     progress.textContent = t('{i} of {n}', { i: pos + 1, n: data.items.length });
     stage.replaceChildren(current.node);
+    preload();
   }
   const go = (d) => { pos = Math.max(0, Math.min(data.items.length - 1, pos + d)); draw(); window.scrollTo({ top: 0 }); };
 
@@ -219,6 +297,7 @@ export async function viewReview() {
     if (!sure.length) return;
     if (!(await confirmDialog(t('Accept the {n} sure proposals shown, without looking at them one by one?', { n: sure.length })))) return;
     bulk.disabled = true;
+    await queue;
     let ok = 0;
     const failed = [];
     for (const item of sure) {
@@ -279,7 +358,7 @@ export async function viewReview() {
       scan,
       h('label.btn', { title: t('proposals.json of tools/mapping, or plan.json of tools/gather') }, icon('upload'), t('Add a batch'), file)),
     h('p.muted', {}, t('Proposals waiting for a decision. Nothing changes until you accept one; then it is applied at once, in the history of the signs.')),
-    h('div.rv-bar-top', {}, tabs, progress, h('span.grow'), bulk),
+    h('div.rv-bar-top', {}, tabs, progress, tally, h('span.grow'), bulk),
     stage,
     h('p.small.muted.rv-keys', {}, t('Keys: A accept · X refuse · C correct · 1–6 another place · ← → move')));
 }
