@@ -11,6 +11,7 @@ import { registerMetaRoutes } from './routes/meta.js';
 import { registerSignRoutes } from './routes/signs.js';
 import { registerUnitRoutes } from './routes/units.js';
 import { registerDesignRoutes } from './routes/designs.js';
+import { registerGraftRoutes } from './routes/grafting.js';
 import { registerDuplicateRoutes } from './routes/duplicates.js';
 import { registerBackupRoutes } from './routes/backups.js';
 import { registerProposalRoutes } from './routes/proposals.js';
@@ -38,6 +39,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerCountryRoutes(router);
   registerUnitRoutes(router);
   registerDesignRoutes(router);
+  registerGraftRoutes(router);
   registerDuplicateRoutes(router);
   registerBackupRoutes(router);
   registerProposalRoutes(router);

@@ -637,3 +637,81 @@ export function openGatherDialog(sign, items, { propose = false } = {}) {
     target,
     h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, propose ? t('Send the proposal') : t('Gather'))));
 }
+
+// --- Graft the OTHER signs into this sign ------------------------------------------------------------
+
+/** The analysis of the OTHER signs that are likely to belong in this sign (moderators): each is ticked or not,
+ *  and each of its places goes to a design of this sign, a new design, or stays. */
+export function openGraftDialog(sign, items) {
+  const ref = sign.data.reference;
+  const designs = sign.data.officialSign?.designs ?? [];
+  const picked = new Map(); // reference -> [{loc, nationals, sel}]
+  const boxes = new Map();
+  const summary = h('p.banner');
+  const optionLabel = (i) => `${t('Design {n}', { n: designNo(sign, i) })} — ${lookText(designs[i])}${isUnofficial(sign, i) ? ` (${t('unofficial')})` : ''}`;
+  const options = (labels) => [
+    orderOf(sign).map((i) => h('option', { value: String(i) }, optionLabel(i))),
+    h('option', { value: 'new' }, t('New design ({look})', { look: lookText(labels) })),
+    h('option', { value: '' }, t('Leave it there')),
+  ];
+  const refresh = () => {
+    const chosen = items.filter((x) => boxes.get(x.reference).checked);
+    const fresh = chosen.reduce((n, x) => n + new Set(picked.get(x.reference).filter((r) => r.sel.value === 'new').map((r) => r.loc)).size, 0);
+    summary.textContent = chosen.length
+      ? t('{n} sign(s) will join {ref}{extra}.', { n: chosen.length, ref, extra: fresh ? ` ${t('({m} new design(s) are created)', { m: fresh })}` : '' })
+      : t('Tick the signs to graft into this sign.');
+  };
+  const card = (x) => {
+    const box = h('input', { type: 'checkbox', checked: x.grade === 'sure' });
+    boxes.set(x.reference, box);
+    box.addEventListener('change', refresh);
+    const rows = x.places.map((p) => {
+      const sel = h('select', {}, options(p.labels));
+      sel.value = p.target.design === 'new' ? 'new' : String(p.target.design);
+      sel.addEventListener('change', refresh);
+      return { loc: p.loc, nationals: p.nationals, sel };
+    });
+    picked.set(x.reference, rows);
+    return h('div.gather-card.graft-card', {},
+      box,
+      x.image ? h('img', { src: x.image, alt: '', loading: 'lazy' }) : h('span.noimg', {}, '—'),
+      h('span.sug-text', {},
+        h('span', {}, h('a', { href: signHref(x.reference), target: '_blank' }, h('code.ref', {}, x.reference)), ' · ', t('{n} countries', { n: x.countries }),
+          x.category === 'OTHER-SD' ? h('span.badge', {}, t('unclassified')) : null),
+        h('span.sug-name', {}, displayName(x.name)),
+        h('span.small.sug-why', {}, x.score >= 100 ? t('same meaning') : t('meaning {p} % alike', { p: x.score }), ': « ', x.text, ' »'),
+        x.places.map((p, k) => h('span.graft-place', {},
+          p.image ? h('img', { src: p.image, alt: '', loading: 'lazy' }) : null,
+          h('span.small', {}, p.nationals.map((n) => n.code ?? n.jur).join(', '), ' · ', lookText(p.labels),
+            p.target.kind === 'same' ? h('span.badge.ok', {}, t('same look')) : p.target.kind === 'close' ? h('span.badge', {}, t('close look ({p} %)', { p: p.target.look })) : h('span.badge.warn', {}, t('no such design'))),
+          rows[k].sel))));
+  };
+  const sections = [['sure', t('Same sign')], ['likely', t('Likely the same sign')], ['check', t('To check: the meaning only looks alike')]]
+    .map(([grade, title]) => {
+      const list = items.filter((x) => x.grade === grade);
+      return list.length ? h('section', {}, h('h3', {}, `${title} (${list.length})`), h('div.gather-list.graft-list', {}, list.map(card))) : null;
+    });
+  const comment = h('input', { type: 'text', maxlength: 500, placeholder: t('Summary of your change (optional)') });
+  const submit = async () => {
+    const chosen = items.filter((x) => boxes.get(x.reference).checked).map((x) => ({
+      from: x.reference, version: x.version,
+      assignments: picked.get(x.reference).filter((r) => r.sel.value !== '')
+        .flatMap((r) => r.nationals.map((n) => ({ loc: r.loc, jur: n.jur, design: r.sel.value === 'new' ? 'new' : Number(r.sel.value) }))),
+    })).filter((x) => x.assignments.length);
+    if (!chosen.length) { toast(t('Tick the signs to graft into this sign.'), 'error'); return; }
+    if (!(await confirmDialog(`${summary.textContent} ${t('A sign left without any country is deleted (it can be restored from its history).')}`))) return;
+    try {
+      const r = await post(`${signPath(ref)}/graft`, { version: sign.version, items: chosen, comment: comment.value });
+      toast(t('{n} national sign(s) grafted into {ref}.', { n: r.moved, ref: r.reference }));
+      close();
+      navigate(signHref(r.reference));
+    } catch (err) { toast(err.message, 'error'); }
+  };
+  const { close } = modal('dialog.wide', t('Analyse the OTHER signs'),
+    h('p.muted', {}, t('Signs outside the Convention that look like this one: the same meaning, no country in both. Each national sign goes to the design you choose, or to a new design; check the ones marked "to check".')),
+    h('p.small', {}, t('This sign'), ': ', h('code.ref', {}, ref), ' — ', displayName(sign.data.name)),
+    items.length ? sections : h('p.muted', {}, t('No sign to graft was found: nothing outside the Convention has the same meaning and no country in common.')),
+    summary,
+    items.length ? h('div.row.end.modal-foot', {}, comment, h('button.btn.primary', { type: 'button', onclick: submit }, t('Graft the ticked signs'))) : null);
+  refresh();
+}

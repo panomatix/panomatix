@@ -49,7 +49,7 @@ grep -E "^ℹ (pass|fail)" "$log" || true
 
 echo "▶ Commit…"
 # The whole repository, except what must never leave (already excluded by .gitignore: database, backups…).
-git -C .. add -A -- . ':!signs_by_country'
+git -C .. add -A -- .
 if git diff --cached --quiet; then
   echo "  Nothing to commit."
 else

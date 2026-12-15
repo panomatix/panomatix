@@ -956,3 +956,11 @@ label.rv-sign:has(input:not(:checked)) { opacity: .45; }
 .rv-empty { padding: 50px 20px; text-align: center; border: 1px dashed var(--line); border-radius: var(--radius); }
 .rv-keys { margin-top: 12px; }
 @media (max-width: 760px) { .rv-card.rv-picture { grid-template-columns: 1fr; } }
+.graft-card { align-items: flex-start; cursor: default; }
+.graft-card > input { margin-top: 4px; }
+.graft-card .sug-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.graft-place { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 4px; border-top: 1px dashed var(--line); }
+.graft-place img { width: 34px; height: 34px; object-fit: contain; }
+.graft-place select { max-width: 100%; }
+.graft-card { grid-column: 1 / -1; }
+.graft-list { max-height: none; overflow: visible; }

@@ -34,7 +34,7 @@ import { cleanComment, container, firstImage, loadRow, panelErrors, pickLabels, 
 /** "VIENNA:A-01.1" / category "OTHER-A" -> "A". */
 const letterOf = (entry) => entry.category?.split('-').at(-1) ?? '';
 
-function store(ctx, row, entry, { userId, ts, comment, deleted = false }) {
+export function store(ctx, row, entry, { userId, ts, comment, deleted = false }) {
   normalizeEntry(entry);
   const errors = validateEntry(entry);
   if (errors.length) throw new ApiError(422, 'validation_failed', `${row.reference} would not match the database schema.`, { details: errors });
@@ -139,7 +139,9 @@ const cleanText = (text) => {
   const t = (text ?? '').replace(/[{}]+|\balt=|^\s*N\/A\b/gi, '').trim();
   return GENERIC_TEXT.test(t) ? '' : t;
 };
-const meaningWords = (text) => new Set(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w)));
+// a plural is the same word ("crossings" = "crossing")
+const stem = (w) => (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const meaningWords = (text) => new Set(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((w) => w && !STOP_WORDS.has(w)).map(stem));
 const places = (e) => [...(e.officialSign?.designs ?? []), ...(e.relatedSigns ?? [])];
 
 export function meanings(e) {
@@ -291,6 +293,58 @@ export function gatherSigns(ctx, user, refs, { ts, version, versionOf, comment }
   const lines = arrived.map((a) => `${a.from}: ${a.moved.map((m) => `${m.code} → design ${no(m.index)}${m.how === 'added' ? '' : ' (merged with the existing national sign)'}`).join(', ')}`);
   store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Gathered near-identical signs: ${lines.join('; ')}`.slice(0, 2000) });
   return { into: tRow.reference, gathered: others.map((r) => r.reference), letters: rows.map((row) => otherLetter(row.reference)) };
+}
+
+/** Move national signs of the OTHER sign `from` into `into` (inside a transaction; the caller renumbers the OTHER
+ *  signs afterwards). `assignments`: [{loc, jur, design}], `design` an index of `into` or "new" (a new unofficial
+ *  design with the look of the place it leaves, shared by the national signs leaving the same place).
+ *  A `from` left without any country is deleted (restorable) and kept in the legacy references of `into`. */
+export function mergeNational(ctx, user, from, into, assignments, { ts, comment, version, intoVersion }) {
+  const row = loadRow(ctx, from);
+  writable(row, version);
+  const tRow = loadRow(ctx, into);
+  writable(tRow, intoVersion);
+  const src = JSON.parse(row.data);
+  const dst = JSON.parse(tRow.data);
+  const created = new Map(); // source loc -> index of the new design in the target
+  const moved = [];
+  // Read every national sign first: removing one must not shift the places of the others.
+  const picked = assignments.map((a) => {
+    if (!a || typeof a.jur !== 'string') throw new ApiError(400, 'invalid_assignment', 'Each assignment needs loc, jur and design.');
+    const { c } = container(src, a.loc);
+    const data = c.jurisdictions[a.jur];
+    if (!data) throw new ApiError(404, 'not_found', `${a.jur} has no national sign in ${a.loc} of ${from}.`);
+    return { ...a, c, data };
+  });
+  for (const a of picked) {
+    let index = a.design;
+    if (index === 'new') {
+      if (!created.has(a.loc)) {
+        const template = Object.fromEntries(Object.entries(a.c).filter(([k]) => k !== 'jurisdictions'));
+        dst.officialSign.designs.push(newDesignFrom(pickLabels(a.c), Array.isArray(a.c.versions) ? { ...template, versions: [] } : null));
+        created.set(a.loc, dst.officialSign.designs.length - 1);
+      }
+      index = created.get(a.loc);
+    }
+    const d = Number.isInteger(index) ? dst.officialSign.designs[index] : null;
+    if (!d) throw new ApiError(400, 'unknown_design', `${into} has no design ${Number(index) + 1}.`);
+    delete a.c.jurisdictions[a.jur];
+    const how = place(d, a.jur, a.data);
+    const code = Object.values(a.data.languages ?? {})[0]?.code ?? a.jur;
+    moved.push({ code, index, how });
+  }
+  pruneEmptyOtherDesigns(src);
+  const no = designNumbers(ctx, into, dst);
+  const lines = moved.map((m) => `${m.code} → design ${no(m.index)}${m.how === 'added' ? '' : ' (merged with the existing national sign)'}`);
+  const empty = countries(src).size === 0;
+  if (empty && !(dst.legacyReferences ?? []).includes(from)) dst.legacyReferences = [...(dst.legacyReferences ?? []), from];
+  const note = cleanComment(comment);
+  store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Merged from ${from}: ${lines.join(', ')}`.slice(0, 2000) });
+  store(ctx, row, src, {
+    userId: user.id, ts, deleted: empty,
+    comment: `${note ? `${note} — ` : ''}${moved.length} national sign(s) moved to ${into}${empty ? `; no country left: merged into ${into}` : ''}`,
+  });
+  return { moved: moved.length, deleted: empty, newDesigns: [...created.values()] };
 }
 
 /** The designs the Convention draws (their official pictures are tied to their look) are moderators' business;
@@ -606,53 +660,10 @@ export function registerDesignRoutes(router) {
     const ts = now();
     let result;
     transaction(ctx.db, () => {
-      const row = loadRow(ctx, from);
-      writable(row, body.version);
-      const tRow = loadRow(ctx, into);
-      writable(tRow, Number.isInteger(body.into_version) ? body.into_version : undefined);
-      const src = JSON.parse(row.data);
-      const dst = JSON.parse(tRow.data);
-      const created = new Map(); // source loc -> index of the new design in the target
-      const moved = [];
-      // Read every national sign first: removing one must not shift the places of the others.
-      const picked = assignments.map((a) => {
-        if (!a || typeof a.jur !== 'string') throw new ApiError(400, 'invalid_assignment', 'Each assignment needs loc, jur and design.');
-        const { c } = container(src, a.loc);
-        const data = c.jurisdictions[a.jur];
-        if (!data) throw new ApiError(404, 'not_found', `${a.jur} has no national sign in ${a.loc} of ${from}.`);
-        return { ...a, c, data };
-      });
-      for (const a of picked) {
-        let index = a.design;
-        if (index === 'new') {
-          if (!created.has(a.loc)) {
-            const template = Object.fromEntries(Object.entries(a.c).filter(([k]) => k !== 'jurisdictions'));
-            dst.officialSign.designs.push(newDesignFrom(pickLabels(a.c), Array.isArray(a.c.versions) ? { ...template, versions: [] } : null));
-            created.set(a.loc, dst.officialSign.designs.length - 1);
-          }
-          index = created.get(a.loc);
-        }
-        const d = Number.isInteger(index) ? dst.officialSign.designs[index] : null;
-        if (!d) throw new ApiError(400, 'unknown_design', `${into} has no design ${Number(index) + 1}.`);
-        delete a.c.jurisdictions[a.jur];
-        const how = place(d, a.jur, a.data);
-        const code = Object.values(a.data.languages ?? {})[0]?.code ?? a.jur;
-        moved.push({ code, index, how });
-      }
-      pruneEmptyOtherDesigns(src);
-      const no = designNumbers(ctx, into, dst);
-      const lines = moved.map((m) => `${m.code} → design ${no(m.index)}${m.how === 'added' ? '' : ' (merged with the existing national sign)'}`);
-      const empty = countries(src).size === 0;
-      if (empty && !(dst.legacyReferences ?? []).includes(from)) dst.legacyReferences = [...(dst.legacyReferences ?? []), from];
-      const note = cleanComment(body.comment);
-      store(ctx, tRow, dst, { userId: user.id, ts, comment: `${note ? `${note} — ` : ''}Merged from ${from}: ${lines.join(', ')}`.slice(0, 2000) });
-      store(ctx, row, src, {
-        userId: user.id, ts, deleted: empty,
-        comment: `${note ? `${note} — ` : ''}${moved.length} national sign(s) moved to ${into}${empty ? `; no country left: merged into ${into}` : ''}`,
-      });
+      const m = mergeNational(ctx, user, from, into, assignments, { ts, comment: body.comment, version: body.version, intoVersion: Number.isInteger(body.into_version) ? body.into_version : undefined });
       // the OTHER signs are numbered by their number of countries: that has just changed
       const renamed = renumberOthers(ctx.db, [otherLetter(from), otherLetter(into)], { userId: user.id, ts });
-      result = { reference: renamed.get(into) ?? into, from: renamed.get(from) ?? from, moved: moved.length, deleted: empty, new_designs: [...created.values()].map((i) => `d${i}`) };
+      result = { reference: renamed.get(into) ?? into, from: renamed.get(from) ?? from, moved: m.moved, deleted: m.deleted, new_designs: m.newDesigns.map((i) => `d${i}`) };
     });
     send(ctx, 200, result);
   });

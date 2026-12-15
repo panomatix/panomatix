@@ -11,7 +11,7 @@ import { readOnlyBanner } from '../widgets.js';
 import { EMPTY_WIKIDATA, wikidataField } from './wikidata.js';
 import { icon } from '../icons.js';
 import { kindLabel, kindsOf, openKindsDialog, openUnitKindsDialog } from './kinds.js';
-import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
+import { designNo, isUnofficial, lookText, orderOf, openAddDesignDialog, openDeleteDesignDialog, openEditDesignDialog, openGatherDialog, openGraftDialog, openMergeDesignDialog, openMergeDialog, openMoveDesignDialog } from './designs.js';
 
 const POS_LABEL = { top: 'Above the sign', bottom: 'Below the sign', left: 'Left of the sign', right: 'Right of the sign' };
 const isRef = (r) => /^(VIENNA|VIENNA2006|OTHER):/.test(r);
@@ -382,6 +382,18 @@ function tilesGrid(ctx, loc, where, jurs, props) {
 function nearDuplicatesButton(s) {
   const slot = h('span.contents');
   const moderator = can('moderator');
+  if (moderator) {
+    // moderators: one button that analyses every OTHER sign likely to be grafted into a design of this sign
+    slot.append(h('button.btn', {
+      type: 'button', title: t('Analyse the signs outside the Convention that could be grafted into a design of this sign'),
+      onclick: async (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        try { openGraftDialog(s, (await get(`${signPath(s.data.reference)}/graft-analysis`)).items); } catch (err) { toast(err.message, 'error'); } finally { b.disabled = false; }
+      },
+    }, icon('layers'), t('Analyse the OTHER signs')));
+    return slot;
+  }
   get(`${signPath(s.data.reference)}/near-duplicates`).then(({ items }) => {
     if (!items.length) return;
     slot.append(h('button.btn', {
@@ -640,7 +652,7 @@ export async function viewSign(ref) {
             type: 'button', title: t('Move its national signs into the sign it really is, design by design'),
             onclick: () => openMergeDialog(s, { imageOf: firstImage }).catch((err) => toast(err.message, 'error')),
           }, icon('move'), t('Merge into another sign')) : null,
-          (ref.startsWith('OTHER:') || ref.startsWith('VIENNA:')) && ctx.editable && !s.deleted ? nearDuplicatesButton(s) : null))),
+          (ref.startsWith('OTHER:') || ref.startsWith('VIENNA:')) && (ctx.editable || can('moderator')) && !s.deleted ? nearDuplicatesButton(s) : null))),
     h(editing ? 'div.sign-body.with-aside' : 'div.sign-body', {}, h('div.sign-main', {},
     h('section.sign-section', {},
       h('div.row.between', {},

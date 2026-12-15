@@ -166,6 +166,15 @@ entities…) is replaced by Commons' own PNG rendering of it.
   link is retried after `PANOMATIX_IMAGE_FETCH_RETRY_DAYS` (30) days. Only `upload.wikimedia.org` is ever
   contacted. Commons pictures keep their licence (mostly public domain for road signs): the link stays in the data.
 
+## Graft the OTHER signs into a sign (moderators)
+
+On a sign page, **Analyse the OTHER signs** looks at every sign outside the Convention that could belong in this
+sign (the same meaning, no country in common, compatible categories) and lists them as *same sign*, *likely* or
+*to check*. For each national sign it proposes the design it would join: the one with the same look, a close one,
+or a **new design** with its own look. Change any choice, tick the signs, **Graft**: one history entry per sign,
+a sign left without any country is deleted (restorable), the OTHER signs are renumbered once.
+API: `GET /api/v1/signs/{ref}/graft-analysis`, `POST /api/v1/signs/{ref}/graft`.
+
 ## To review (moderators)
 
 One page, **To review** (`#/admin/review`), holds everything waiting for a human decision, one proposal at a time

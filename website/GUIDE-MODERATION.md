@@ -13,6 +13,14 @@ aussitôt et apparaît dans l'historique des panneaux concernés.
 Connectez-vous avec un compte modérateur, puis cliquez sur **À valider** dans la barre bleue en haut, à côté
 de « Utilisateurs ».
 
+## Greffer des panneaux OTHER depuis un panneau
+
+Sur la page d'un panneau, cliquez sur **Analyser les panneaux OTHER**. Le site cherche tous les panneaux hors
+Convention qui pourraient en faire partie (même sens, aucun pays en commun) et les range en *Même panneau*,
+*Probablement le même panneau* et *À vérifier*. Pour chaque panneau national, il propose un dessin :
+celui qui a la même apparence, un dessin proche, ou **un nouveau dessin**. Changez ce que vous voulez, cochez,
+puis **Greffer les panneaux cochés**. Un panneau resté sans pays est supprimé (restaurable depuis son historique).
+
 ## Remplir la file
 
 | Source | Comment |

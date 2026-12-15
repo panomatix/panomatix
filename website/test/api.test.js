@@ -1178,6 +1178,48 @@ describe('editing and merging designs', () => {
   });
 });
 
+describe('grafting OTHER signs into a sign', () => {
+  test('the analysis says which design each joins; the graft makes a new design when needed', async () => {
+    const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
+    const d0 = tpl.officialSign.designs[0];
+    const make = (reference, jur, description, look = {}, category = 'OTHER-H') => {
+      const e = { ...structuredClone(tpl), reference, category, name: { en: `${jur} sign ${reference}` }, relatedSigns: [], legacyReferences: [] };
+      e.officialSign.designs = [{ ...structuredClone(d0), ...look, versions: [], jurisdictions: { [jur]: { ...structuredClone(d0.jurisdictions[jur]), countryCode: jur.slice(0, 2), description: { en: description } } } }];
+      normalizeEntry(e);
+      storeSign(db, e, { version: 1, userId: null, ts: now(), insert: true });
+    };
+    make('OTHER:H9801', 'belgium', 'Steep hill downward warning');
+    make('OTHER:H9802', 'austria', 'Steep hill downward warning'); // same look
+    make('OTHER:H9803', 'norway', 'Steep hill downward warning', { background_color: 'blue', shape: 'circle', border_color: 'black' }); // another look: a new design
+    make('OTHER:H9804', 'finland', 'Level crossing with barriers'); // another meaning
+    make('OTHER:H9805', 'belgium', 'Steep hill downward warning'); // Belgium is already in H9801
+    const c = new Client();
+    const a = (await c.req('GET', '/api/v1/signs/OTHER%3AH9801/graft-analysis')).data.items;
+    assert.deepEqual(a.map((x) => x.reference), ['OTHER:H9802', 'OTHER:H9803']);
+    assert.equal(a[0].grade, 'sure');
+    assert.equal(a[0].places[0].target.kind, 'same');
+    assert.equal(a[1].places[0].target.design, 'new');
+    // moderators only
+    assert.equal((await c.req('POST', '/api/v1/signs/OTHER%3AH9801/graft', { version: 1, items: [] })).status, 401);
+    const m = new Client();
+    await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+    db.exec('DELETE FROM rate_events'); // the suite signs in often
+    assert.equal((await m.req('POST', '/api/v1/signs/OTHER%3AH9801/graft', { version: 1, items: [] })).status, 400);
+    const pick = (x) => ({ from: x.reference, version: x.version, assignments: x.places.flatMap((p) => p.nationals.map((n) => ({ loc: p.loc, jur: n.jur, design: p.target.design }))) });
+    const r = await m.req('POST', '/api/v1/signs/OTHER%3AH9801/graft', { version: 1, items: a.map(pick) });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.moved, 2);
+    assert.equal(r.data.new_designs, 1);
+    const g = (await c.req('GET', `/api/v1/signs/${encodeURIComponent(r.data.reference)}`)).data;
+    assert.deepEqual(g.data.officialSign.designs.flatMap((d) => Object.keys(d.jurisdictions)).sort(), ['austria', 'belgium', 'norway']);
+    assert.equal(g.data.officialSign.designs.length, 2);
+    const gone = r.data.grafted.map((x) => x.from);
+    assert.equal(gone.length, 2);
+    assert.ok(r.data.grafted.every((x) => x.deleted));
+    db.prepare("UPDATE signs SET deleted=1 WHERE data LIKE '%sign OTHER:H98%'").run(); // out of the way of the next tests
+  });
+});
+
 describe('near-identical OTHER signs', () => {
   test('found by look, countries and meaning; gathered into the classified one with the lowest number', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));
