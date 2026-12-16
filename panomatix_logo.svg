@@ -37,7 +37,8 @@
      fill-rule="evenodd"
      d="M0 0h1200v800H0z"
      id="path1" />
-  <g id="motorway" transform="translate(600 400) scale(1.3) translate(-601.8 -332)">
+  <circle id="ring" cx="600" cy="400" r="340" fill="none" stroke="#f9f9f9" stroke-width="28" />
+  <g id="motorway" transform="translate(600 400) scale(1.05) translate(-601.8 -332)">
   <g transform="matrix(1.6 0 0 1.6 -360 -244.8)">
   <path
      style="fill:#f9f9f9;stroke-width:0.0854203;stroke-dasharray:2.05009, 0.683367, 0.341683, 0.683367"
