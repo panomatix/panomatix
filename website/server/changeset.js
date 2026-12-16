@@ -1,7 +1,7 @@
 // Applies the proposals of tools/reclassify (changeset.json) to the database, as ordinary edits:
 //   merge     OTHER → OTHER (the one with the lowest number): the national signs move over;
 //   attach    OTHER → Convention sign: the national signs move into the design with the same labels;
-//   describe  empty description fields filled with official national texts.
+//   describe  empty name and description fields filled with official national texts.
 // A sign edited on the site since the proposals were made is left alone (its version no longer matches).
 // A national sign landing where its country already has one is merged into it (codes, OSM tags, sources).
 // An OTHER sign left without any country is deleted (soft, restorable), with "merged into …" in its history.
@@ -164,6 +164,10 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
             const slot = done.get(where.reference) ?? { row, entry: JSON.parse(row.data), n: 0 };
             const unit = findUnit(slot.entry, item.code);
             if (!unit) continue;
+            for (const [lang, text] of Object.entries(item.names ?? {})) {
+              const l = unit.data.languages[lang];
+              if (l && !l.text) { l.text = text.slice(0, 4000); slot.n += 1; }
+            }
             for (const [lang, text] of Object.entries(item.native ?? {})) {
               const l = unit.data.languages[lang];
               if (l && !l.description) { l.description = text.slice(0, 4000); slot.n += 1; }
@@ -175,7 +179,7 @@ export function applyChangeset(db, changeset, { approved = null, overrides = {},
             done.set(where.reference, slot);
           }
           for (const { row, entry, n } of done.values()) {
-            if (n) write(row, entry, `Official national descriptions filled in (${n} field${n > 1 ? 's' : ''}; Wikipedia catalogues / Wikimedia Commons)`, ts);
+            if (n) write(row, entry, `${changeset.describeSource ?? 'Official national descriptions filled in'} (${n} field${n > 1 ? 's' : ''}${changeset.describeSource ? '' : '; Wikipedia catalogues / Wikimedia Commons'})`, ts);
           }
           report.applied += 1;
           return;

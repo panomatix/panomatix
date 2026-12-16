@@ -17,6 +17,8 @@
 //        gather the signs of a plan of tools/gather, and leave its likely ones to a moderator
 //   node server/cli.js apply-mapping <proposals.json> [--dry-run] [--report=out.json]
 //        attach the pictures validated in tools/mapping (approved or corrected items only)
+//   node server/cli.js apply-catalogue <catalogue.json> [--dry-run]
+//        add the national signs, names and descriptions of a catalogue (empty fields only)
 //   node server/cli.js renumber-others [--dry-run]  number the OTHER signs of each letter by their number of
 //        countries (OTHER:A1 = the most used); deleted ones become OTHER:A-deleted-N (the site does it by itself
 //        after each deletion, restoration or merge)
@@ -36,6 +38,7 @@ import { pruneEmptyDesigns } from './prune-designs.js';
 import { applyChangeset } from './changeset.js';
 import { applyGathering } from './gathering.js';
 import { applyMapping } from './mapping.js';
+import { applyCatalogue } from './catalogue.js';
 import { renumberOthers } from './renumber.js';
 import { createApp } from './app.js';
 
@@ -182,6 +185,11 @@ try {
     const reportArg = args.find((a) => a.startsWith('--report='));
     if (reportArg) fs.writeFileSync(reportArg.slice(9), JSON.stringify({ dryRun, outcomes: r.outcomes }, null, 1));
     console.log(`${dryRun ? 'Dry run: would import' : 'Imported'} ${r.applied} validated pictures (${r.pictures} on existing codes, ${r.units} new national codes), ${r.skipped} skipped.`);
+  } else if (cmd === 'apply-catalogue') {
+    if (!positional[0]) throw new Error('Usage: apply-catalogue <catalogue.json> [--dry-run]');
+    const dryRun = flags.has('--dry-run');
+    const r = applyCatalogue(openDatabase(config.database), JSON.parse(fs.readFileSync(positional[0], 'utf8')), { dryRun });
+    console.log(`${dryRun ? 'Dry run: would fill' : 'Filled'} ${r.filled} national signs, add ${r.added} to existing signs, create ${r.created} OTHER signs holding ${r.unitsInNew}; ${r.renumbered} OTHER signs renumbered. Skipped: ${JSON.stringify(r.skipped)}`);
   } else if (cmd === 'renumber-others') {
     const dryRun = flags.has('--dry-run');
     const db = openDatabase(config.database);
@@ -192,7 +200,7 @@ try {
     console.log([...shown, moves.size > 20 ? `  … ${moves.size - 20} more` : null].filter(Boolean).join('\n'));
     console.log(`${dryRun ? 'Dry run: would renumber' : 'Renumbered'} ${moves.size} OTHER signs.`);
   } else {
-    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | snapshot | restore-snapshot <file> | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run] | apply-gathering <plan.json> [--dry-run] | apply-mapping <proposals.json> [--dry-run] [--report=file] | renumber-others [--dry-run]');
+    console.log('Commands: import [file] [--replace] | export [file] | create-user <email> <name> [role] | backup | restore <file>... | snapshot | restore-snapshot <file> | fetch-images [--limit=N] [--retry] | complete-parameters [--dry-run] | prune-designs [--dry-run] | apply-changeset <file> [--approved=file] [--dry-run] | apply-gathering <plan.json> [--dry-run] | apply-mapping <proposals.json> [--dry-run] [--report=file] | apply-catalogue <file> [--dry-run] | renumber-others [--dry-run]');
     process.exit(cmd ? 1 : 0);
   }
 } catch (err) {
