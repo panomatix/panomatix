@@ -44,7 +44,7 @@ texts, parameters, additional panels and OSM tags, with the national pictures fr
 
 `vienna_convention_images/` holds the official illustrations of the Convention (2026 amendment), downloaded
 from the [Commons gallery](https://commons.wikimedia.org/wiki/User:%E6%B4%97%E5%92%A7%E5%93%88%E5%9B%89/Gallery/Vienna_Convention_on_Road_Signs_and_Signals_2026_Amendment)
-(public domain, United Nations). Each file is named after the design it shows, with the labels of
+(United Nations documents, public domain under ST/AI/189/Add.9/Rev.2, as tagged PD-UN-doc on Commons). Each file is named after the design it shows, with the labels of
 `full_database.json`:
 
 ```

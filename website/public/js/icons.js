@@ -1,6 +1,6 @@
-// Interface icons, drawn in the spirit of the United Nations visual identity: plain line pictograms on a
+// Interface icons, plain line pictograms on a
 // 24-unit grid, one even stroke with rounded ends, no fills or ornaments. They take the colour of the text
-// around them (currentColor), so UN blue on links and buttons, and follow the light/dark theme.
+// around them (currentColor), so the accent blue on links and buttons, and follow the light/dark theme.
 // Built as inline SVG (no file to load, nothing the Content-Security-Policy would block).
 
 const SVG = 'http://www.w3.org/2000/svg';
