@@ -6,6 +6,7 @@ import { registerWikimediaImageRoute } from './routes/wikimedia-image.js';
 import { createMailer } from './mail.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerCompareRoutes } from './routes/compare.js';
+import { registerExportXlsxRoutes } from './routes/export-xlsx.js';
 import { registerCountryRoutes } from './routes/countries.js';
 import { registerMetaRoutes } from './routes/meta.js';
 import { registerSignRoutes } from './routes/signs.js';
@@ -36,6 +37,7 @@ export function createApp({ config, db, mailer = createMailer(config) }) {
   registerSignRoutes(router);
   registerMetaRoutes(router);
   registerCompareRoutes(router);
+  registerExportXlsxRoutes(router);
   registerCountryRoutes(router);
   registerUnitRoutes(router);
   registerDesignRoutes(router);

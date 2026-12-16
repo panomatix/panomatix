@@ -95,6 +95,11 @@ full_database.json ──import──▶ SQLite (one JSON document per sign + ev
 - `npm run export [file]` writes the current state back in the same format and order (deleted signs left out).
   Export, review the diff in git, commit.
 - `GET /api/v1/export` serves the same file over HTTP.
+- `GET /api/v1/export/xlsx?lang=fr` gives an Excel workbook ("Download Excel" on the sign list and on Compare
+  countries, with their filters): Signs, National signs (one row per country and language: design and its look,
+  codes, text, description, values, OSM tag, picture), Countries (sign × country codes) and About. Coloured header
+  row that stays visible, filters, links to the site. Written without any dependency (`server/xlsx.js`), a piece at
+  a time so the site keeps answering, and kept until the database changes.
 
 The structure of an entry is defined once, in [`sign.schema.json`](sign.schema.json) (JSON Schema 2020-12):
 every key found in the database, its type and its closed vocabularies (shapes, colours, band, bar, model…).

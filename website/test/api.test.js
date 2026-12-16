@@ -1292,6 +1292,42 @@ describe('reorganising the national signs of a category', () => {
   });
 });
 
+describe('Excel export', () => {
+  /** The files of a zip: name -> text (deflate or stored). */
+  const unzip = async (buf) => {
+    const zlib = await import('node:zlib');
+    const out = {};
+    for (let i = 0; i + 30 < buf.length && buf.readUInt32LE(i) === 0x04034b50;) {
+      const method = buf.readUInt16LE(i + 8);
+      const size = buf.readUInt32LE(i + 18);
+      const nameLen = buf.readUInt16LE(i + 26);
+      const extra = buf.readUInt16LE(i + 28);
+      const name = buf.subarray(i + 30, i + 30 + nameLen).toString();
+      const data = buf.subarray(i + 30 + nameLen + extra, i + 30 + nameLen + extra + size);
+      out[name] = (method === 8 ? zlib.inflateRawSync(data) : data).toString();
+      i += 30 + nameLen + extra + size;
+    }
+    return out;
+  };
+  test('a workbook in the chosen language, with the filters; text kept safe', async () => {
+    const res = await fetch(`${base}/api/v1/export/xlsx?lang=fr&kind=vienna&category=B`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type'), /spreadsheetml/);
+    assert.match(res.headers.get('content-disposition'), /panomatix-vienna-B-\d{4}-\d{2}-\d{2}\.xlsx/);
+    const files = await unzip(Buffer.from(await res.arrayBuffer()));
+    for (const f of ['[Content_Types].xml', 'xl/workbook.xml', 'xl/styles.xml', 'xl/worksheets/sheet1.xml', 'xl/worksheets/sheet4.xml']) assert.ok(files[f], f);
+    assert.match(files['xl/workbook.xml'], /name="Panneaux".*name="Panneaux nationaux".*name="Pays".*name="À propos"/s);
+    const signs = files['xl/worksheets/sheet1.xml'];
+    assert.match(signs, /VIENNA:B-01/);
+    assert.doesNotMatch(signs, /VIENNA:A-/, 'the category filter');
+    assert.match(signs, /<pane ySplit="1"/, 'the header row stays visible');
+    assert.match(signs, /<autoFilter ref="A1:/);
+    assert.match(files['xl/worksheets/sheet2.xml'], /<t xml:space="preserve">(triangle inversé|losange|carré|cercle|octogone)<\/t>/, 'looks in French');
+    for (const xml of Object.values(files)) assert.doesNotMatch(xml, /[\u0000-\u0008]/);
+    assert.equal((await fetch(`${base}/api/v1/export/xlsx?kind=nope`)).status, 400);
+  });
+});
+
 describe('changing the category of an OTHER sign', () => {
   test('moderators only; it gets a number in the new letter, the old reference is kept, pointers follow', async () => {
     const tpl = structuredClone(fixture.find((x) => x.reference === 'VIENNA:B-01.1'));

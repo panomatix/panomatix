@@ -34,6 +34,7 @@ const ENDPOINTS = [
     ['GET', '/api/v1/changes', 'Recent changes: page, per_page, user.'],
     ['GET', '/api/v1/codes?q=', 'Autocomplete of national codes and references.'],
     ['GET', '/api/v1/export', 'Whole database in the full_database.json format.'],
+    ['GET', '/api/v1/export/xlsx', '?lang=en|fr|de|es & the filters of /signs and /compare (q, category, kind, country, countries) — an Excel workbook: Signs, National signs (one row per country and language: design, codes, text, description, values, OSM tag, picture), Countries (sign × country codes), About.'],
   ]],
   ['Designs and kinds', [
     ['GET', '/api/v1/signs/{reference}/designs/{index}/similar', 'The designs, of the signs of the same category (Convention and outside), closest to this one: {items: [{reference, design, labels, score, reasons: {same_look, look, shared_codes, close_name, same_sign}}]}.'],

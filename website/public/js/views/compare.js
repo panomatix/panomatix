@@ -2,7 +2,7 @@
 import { countries, get, session, vocab } from '../api.js';
 import { COUNTRY_CODE_RE, COUNTRY_KEY_RE, addCustomCountry, countryKey, openCountrySigns, openUnitEditor, withCustomCountries } from './unit.js';
 import { debounce, flag, h, signHref, toast } from '../dom.js';
-import { t, tn } from '../i18n.js';
+import { lang, t, tn } from '../i18n.js';
 import { displayName } from './list.js';
 import { readOnlyBanner } from '../widgets.js';
 import { icon } from '../icons.js';
@@ -40,6 +40,7 @@ function csvCell(v) {
 export async function viewCompare() {
   const [voc, ctry] = await Promise.all([vocab(), countries()]);
   const state = readState();
+  const excel = h('a.btn', { href: '/api/v1/export/xlsx', download: '', title: t('Every page of this table, with the national signs and their details, as an Excel workbook') }, icon('download'), t('Download Excel'));
 
   // Jurisdictions (one column each), with their country codes.
   const jurs = new Map();
@@ -153,6 +154,10 @@ export async function viewCompare() {
     const params = new URLSearchParams({ category: state.category, kind: state.kind, page: state.page, per_page: 300 });
     if (state.q) params.set('q', state.q);
     if (state.countries.length) params.set('countries', state.countries.join(','));
+    // the Excel file: the same filters, every page
+    const x = new URLSearchParams({ lang, kind: state.kind });
+    for (const [k, v] of [['category', state.category], ['q', state.q], ['countries', state.countries.join(',')]]) if (v) x.set(k, v);
+    excel.href = `/api/v1/export/xlsx?${x}`;
     if (state.filled) params.set('only_filled', '1');
     const id = ++reqId;
     tableBox.classList.add('loading');
@@ -256,6 +261,7 @@ export async function viewCompare() {
     h('p.muted', {}, t('Which national sign each country uses for every sign of the Convention. Hover a cell for the design; click it to open the sign.'),
       session.user ? h('strong', {}, ` ${t('Signed in: click a cell to edit that country, or + to add it.')}`) : ''),
     h('div.compare-filters', {}, category, kind, search, picker,
+      excel,
       h('button.btn', { type: 'button', onclick: downloadCsv }, t('Download CSV'))),
     h('div.row.between', {}, filled, info),
     tableBox,

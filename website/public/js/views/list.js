@@ -87,6 +87,7 @@ export async function viewList() {
   }, t(l))));
   drawKind();
 
+  const excel = h('a.btn.small', { href: '/api/v1/export/xlsx', download: '', title: t('The signs shown, with their national signs, codes and details, as an Excel workbook') }, icon('download'), t('Download Excel'));
   let reqId = 0;
   async function load() {
     writeQuery(state);
@@ -94,6 +95,10 @@ export async function viewList() {
     const params = new URLSearchParams({ page: state.page, per_page: 48 });
     for (const k of ['q', 'category', 'country']) if (state[k]) params.set(k, state[k]);
     if (state.kind !== 'all') params.set('kind', state.kind);
+    // the Excel file: the signs these filters show
+    const x = new URLSearchParams({ lang });
+    for (const k of ['q', 'category', 'country', 'kind']) if (state[k] && state[k] !== 'all') x.set(k, state[k]);
+    excel.href = `/api/v1/export/xlsx?${x}`;
     results.classList.add('loading');
     try {
       const r = await get(`/api/v1/signs?${params}`);
@@ -143,7 +148,7 @@ export async function viewList() {
     h('form.filters.searchbar', { role: 'search', onsubmit: (e) => { e.preventDefault(); onFilter(); } },
       h('label.search-field', {}, icon('search'), q), country),
     chips,
-    h('div.row.between', {}, countLine),
+    h('div.row.between', {}, countLine, excel),
     results);
 }
 

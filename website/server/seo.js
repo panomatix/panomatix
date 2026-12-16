@@ -146,7 +146,7 @@ const descriptionOf = (entry, lang) => entry?.description?.[lang] || entry?.desc
 const descriptionLang = (entry, lang) => (entry?.description?.[lang] ? lang : 'en');
 /** "OTHER-C" (a sign outside the Convention) belongs to category C. */
 const baseCategory = (c) => String(c ?? '').replace(/^OTHER-/, '');
-const categoryName = (lang, c) => tr(lang, CATEGORY_NAMES[baseCategory(c)] ?? c);
+export const categoryName = (lang, c) => tr(lang, CATEGORY_NAMES[baseCategory(c)] ?? c);
 const shortRef = (ref) => ref.replace(/^(VIENNA2006|VIENNA|OTHER):/, '');
 const isVienna = (ref) => ref.startsWith('VIENNA');
 const realQid = (q) => (typeof q === 'string' && /^Q\d+$/.test(q) ? q : null);
