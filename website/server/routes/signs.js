@@ -2,7 +2,7 @@
 import { addRevision, iterCodes, LIST_ORDER, now, signNeighbours, storeSign, transaction } from '../db.js';
 import { imagesForEntry, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
 import { coverPicture, designOrder } from '../design-order.js';
@@ -176,7 +176,7 @@ export function registerSignRoutes(router) {
   router.add('POST', '/api/v1/signs', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const entry = checkedEntry(body.data);
     const comment = cleanComment(body.comment);
     const ts = now();
@@ -198,7 +198,7 @@ export function registerSignRoutes(router) {
   router.add('PUT', '/api/v1/signs/:ref', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const version = expectVersion(body.version);
     const entry = checkedEntry(body.data);
     if (entry.reference !== ctx.params.ref) {

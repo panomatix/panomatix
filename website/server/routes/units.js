@@ -14,7 +14,7 @@ import { addRevision, now, storeSign, transaction } from '../db.js';
 import { imagesForEntry, labelsKey, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
 import { availablePanels, checkPanels } from '../panels.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { suggestions } from './countries.js';
 import { DESIGN_LABELS, newDesignFrom, place } from '../changeset.js';
@@ -202,7 +202,7 @@ export function registerUnitRoutes(router) {
     const { jur, loc } = ctx.params;
     checkJurKey(jur);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     if (!body.data || typeof body.data !== 'object' || Array.isArray(body.data)) throw new ApiError(400, 'invalid_data', '`data` must be the national sign object.');
     const ts = now();
@@ -225,7 +225,7 @@ export function registerUnitRoutes(router) {
     const { jur, loc } = ctx.params;
     checkJurKey(jur);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const ts = now();
     transaction(ctx.db, () => {
       const row = loadRow(ctx, ctx.params.ref);
@@ -250,7 +250,7 @@ export function registerUnitRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/units/move', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const loc = body.from;
     parseLoc(loc);
     const jurs = Array.isArray(body.jurs) ? [...new Set(body.jurs)] : [];
@@ -301,7 +301,7 @@ export function registerUnitRoutes(router) {
     const { jur, loc } = ctx.params;
     checkJurKey(jur);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const to = body.to ?? {};
     const targetRef = typeof to.reference === 'string' && to.reference ? to.reference : ctx.params.ref;
     checkTarget(to);

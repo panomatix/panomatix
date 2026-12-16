@@ -22,7 +22,7 @@ import path from 'node:path';
 import { now, transaction } from '../db.js';
 import { labelsKey, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
 import { designNumbers } from '../design-order.js';
 import { UNCLASSIFIED, designSuggestions, isConvention, isOfficialDesign, jurisdictionsOf, lookScore, meanings, mergeNational, nameMeaning, similarDesigns, textMeaning, wordScore } from './designs.js';
@@ -349,7 +349,7 @@ export function registerGraftRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/reorganize', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const moves = Array.isArray(body.moves) ? body.moves : [];
     if (!moves.length || moves.length > 500) throw new ApiError(400, 'nothing_to_move', 'Choose between 1 and 500 national signs.');
@@ -371,7 +371,7 @@ export function registerGraftRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/graft', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const into = ctx.params.ref;
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const items = (Array.isArray(body.items) ? body.items : []).filter((x) => typeof x?.from === 'string' && Array.isArray(x.assignments) && x.assignments.length);

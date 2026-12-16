@@ -8,7 +8,7 @@
 //        the kinds of one national sign (any of the sign's kinds; none: the parameter goes).
 import { addRevision, now, storeSign, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 import { cleanComment, container, loadRow, writable } from './units.js';
 
@@ -61,7 +61,7 @@ export function registerKindRoutes(router) {
   router.add('PUT', '/api/v1/signs/:ref/kinds', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     transaction(ctx.db, () => {
       const row = loadRow(ctx, ctx.params.ref);
@@ -113,7 +113,7 @@ export function registerKindRoutes(router) {
   router.add('PUT', '/api/v1/signs/:ref/units/:loc/:jur/kinds', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     if (!Array.isArray(body.values)) throw new ApiError(400, 'invalid_kinds', 'Give the kinds of the national sign as a list.');
     transaction(ctx.db, () => {

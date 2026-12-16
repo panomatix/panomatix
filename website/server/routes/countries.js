@@ -7,7 +7,7 @@
 import { addRevision, now, storeSign, transaction } from '../db.js';
 import { imagesForEntry, mediaUrl } from '../images.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { normalizeEntry, validateEntry } from '../validation.js';
 
 const DESIGN_PROPS = ['shape', 'background_color', 'border_color', 'symbol_color', 'band', 'band_color', 'prohibition_bar', 'bar_continuity', 'model', 'legacyModel'];
@@ -86,7 +86,7 @@ export function registerCountryRoutes(router) {
     const jur = ctx.params.jur;
     checkJurKey(jur);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     if (!Array.isArray(body.variants) || body.variants.length > 20) throw new ApiError(400, 'invalid_variants', '`variants` must be a list.');
     const comment = typeof body.comment === 'string' ? body.comment.replace(/\s+/g, ' ').trim().slice(0, 500) : '';

@@ -15,7 +15,7 @@
 import { now, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
 import { mediaUrl } from '../images.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, rateLimit, requireUser } from '../security.js';
 import { renumberLater } from '../renumber.js';
 import { MAPPING_FORMAT, applyMappingItem, finalOf } from '../mapping.js';
 import { queuePlan } from '../gathering.js';
@@ -122,7 +122,7 @@ export function registerReviewRoutes(router) {
   router.add('POST', '/api/v1/review/gather/:id', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!['accept', 'reject'].includes(body?.action)) throw new ApiError(400, 'invalid_action', 'The action is accept or reject.');
     const only = Array.isArray(body.signs) ? body.signs.filter((r) => typeof r === 'string') : null;
     const leave = Array.isArray(body.leave) ? body.leave.filter(Number.isInteger) : null;
@@ -132,7 +132,7 @@ export function registerReviewRoutes(router) {
   router.add('POST', '/api/v1/review/picture/:id', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!['accept', 'reject'].includes(body?.action)) throw new ApiError(400, 'invalid_action', 'The action is accept or reject.');
     let result;
     transaction(ctx.db, () => {

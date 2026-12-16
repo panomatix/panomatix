@@ -159,6 +159,13 @@ export function rateLimit(db, bucket, limit, windowS) {
   db.prepare('INSERT INTO rate_events (bucket, ts) VALUES (?,?)').run(bucket, ts);
 }
 
+/** The pace of edits of a contributor (config.editLimit an hour): it slows down a vandal. Moderators and
+ *  administrators are trusted and work through long queues (To review): no limit for them. */
+export function editRateLimit(ctx, user) {
+  if (ROLE_RANK[user.role] >= ROLE_RANK.moderator) return;
+  rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+}
+
 export const clearRateLimit = (db, bucket) => db.prepare('DELETE FROM rate_events WHERE bucket=?').run(bucket);
 
 // --- pace of external API clients --------------------------------------------------------------------

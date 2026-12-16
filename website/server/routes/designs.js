@@ -22,7 +22,7 @@
 import { addRevision, now, storeSign, transaction } from '../db.js';
 import { labelsKey } from '../images.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { CATEGORY_NAMES, normalizeEntry, validateEntry } from '../validation.js';
 import { DESIGN_LABELS, countries, newDesignFrom, place } from '../changeset.js';
 import { otherLetter, renumberOthers } from '../renumber.js';
@@ -413,7 +413,7 @@ export function registerDesignRoutes(router) {
   router.add('PATCH', '/api/v1/signs/:ref/designs/:index', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const index = Number(ctx.params.index);
     transaction(ctx.db, () => {
@@ -456,7 +456,7 @@ export function registerDesignRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/designs/:index/move', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const index = Number(ctx.params.index);
     const toNew = body.to && typeof body.to === 'object' ? String(body.to.category ?? '') : null;
@@ -542,7 +542,7 @@ export function registerDesignRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/designs/:index/merge', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const index = Number(ctx.params.index);
     const into = body.into;
@@ -577,7 +577,7 @@ export function registerDesignRoutes(router) {
   router.add('DELETE', '/api/v1/signs/:ref/designs/:index', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const index = Number(ctx.params.index);
     const national = body.national === 'delete' ? 'delete' : 'move';
@@ -631,7 +631,7 @@ export function registerDesignRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/gather', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const refs = [...new Set([ctx.params.ref, ...(Array.isArray(body.signs) ? body.signs : [])].filter((r) => typeof r === 'string'))];
     if (refs.length < 2) throw new ApiError(400, 'nothing_to_gather', 'Choose at least one other sign to gather with this one.');
     if (refs.length > 30) throw new ApiError(400, 'too_many', 'Gather at most 30 signs at once.');
@@ -653,7 +653,7 @@ export function registerDesignRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/designs', async (ctx) => {
     const user = requireUser(ctx);
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     if (!Number.isInteger(body.version)) throw new ApiError(400, 'missing_version', 'Send the `version` you edited, to detect concurrent edits.');
     const labels = body.labels && typeof body.labels === 'object' ? body.labels : {};
     if (!labels.shape || !labels.background_color) throw new ApiError(400, 'invalid_design', 'Give at least the shape and the background colour.');
@@ -677,7 +677,7 @@ export function registerDesignRoutes(router) {
   router.add('POST', '/api/v1/signs/:ref/merge', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const from = ctx.params.ref;
     const into = typeof body.into === 'string' ? body.into : '';
     if (!from.startsWith('OTHER:')) throw new ApiError(400, 'not_other', 'Only a sign outside the Convention (OTHER:…) can be merged into another one.');

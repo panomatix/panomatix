@@ -1292,6 +1292,29 @@ describe('reorganising the national signs of a category', () => {
   });
 });
 
+describe('pace of edits', () => {
+  test('a contributor is slowed down after editLimit edits an hour; a moderator is not', async () => {
+    const was = config.editLimit;
+    config.editLimit = 2;
+    try {
+      db.prepare('INSERT INTO users (email, display_name, password_hash, role, created_at, email_verified_at) VALUES (?,?,?,?,?,?)')
+        .run('pace@example.org', 'Pace', await hashPassword('contributor-password-1'), 'contributor', now(), now());
+      const c = new Client();
+      assert.equal((await c.req('POST', '/api/v1/auth/login', { email: 'pace@example.org', password: 'contributor-password-1' })).status, 200);
+      const m = new Client();
+      await m.req('POST', '/api/v1/auth/login', { email: 'mod@example.org', password: 'moderator-password-1' });
+      db.exec('DELETE FROM rate_events');
+      // an invalid sign: refused after the pace is counted
+      const tries = async (who) => { const out = []; for (let i = 0; i < 4; i++) out.push((await who.req('POST', '/api/v1/signs', { data: {} })).status); return out; };
+      assert.deepEqual(await tries(c), [422, 422, 429, 429]);
+      assert.ok(!(await tries(m)).includes(429), 'no limit for a moderator');
+    } finally {
+      config.editLimit = was;
+      db.exec('DELETE FROM rate_events');
+    }
+  });
+});
+
 describe('Excel export', () => {
   /** The files of a zip: name -> text (deflate or stored). */
   const unzip = async (buf) => {

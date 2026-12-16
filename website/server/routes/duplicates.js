@@ -9,7 +9,7 @@
 //        signs are renumbered once at the end. The answer gives the references after it.
 import { now, transaction } from '../db.js';
 import { readJson, send } from '../http.js';
-import { ApiError, rateLimit, requireUser } from '../security.js';
+import { ApiError, editRateLimit, requireUser } from '../security.js';
 import { DESIGN_LABELS } from '../changeset.js';
 import { renumberOthers } from '../renumber.js';
 import { firstImage } from './units.js';
@@ -142,7 +142,7 @@ export function registerDuplicateRoutes(router) {
   router.add('POST', '/api/v1/duplicates/gather', async (ctx) => {
     const user = requireUser(ctx, 'moderator');
     const body = await readJson(ctx);
-    rateLimit(ctx.db, `edit:${user.id}`, ctx.config.editLimit, 3600);
+    editRateLimit(ctx, user);
     const list = (Array.isArray(body.groups) ? body.groups : [])
       .map((g) => [...new Set((Array.isArray(g?.signs) ? g.signs : []).filter((r) => typeof r === 'string'))])
       .filter((refs) => refs.length >= 2);
